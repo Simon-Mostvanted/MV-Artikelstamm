@@ -6,16 +6,30 @@
 <title>MV-Artikelmanager</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>/* Hell/Dunkel-Modus früh setzen (kein Aufblitzen) */ try{ if(localStorage.getItem("mv_theme")==="light") document.documentElement.setAttribute("data-theme","light"); }catch(e){}</script>
 <style>
   :root{
+    color-scheme:dark;
     --bg:#0f172a; --panel:#1e293b; --panel2:#273449; --line:#334155; --line2:#3f4d63;
     --text:#e2e8f0; --muted:#94a3b8; --accent:#3b82f6; --accent2:#2563eb;
     --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --chip:#0b1220;
+    --hdr:#0b1220; --toast:#111827; --hintTxt:#fcd9a1; --pillNeu:#4ade80; --pillDup:#fbbf24; --pillBad:#f87171;
   }
+  /* Tagesansicht: heller Hintergrund, mehr Kontrast */
+  :root[data-theme="light"]{
+    color-scheme:light;
+    --bg:#eef2f7; --panel:#ffffff; --panel2:#e8edf4; --line:#cfd8e3; --line2:#a8b5c6;
+    --text:#0f172a; --muted:#475569; --accent:#1d4ed8; --accent2:#1e40af;
+    --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --chip:#ffffff;
+    --hdr:#ffffff; --toast:#0f172a; --hintTxt:#7c2d12; --pillNeu:#15803d; --pillDup:#b45309; --pillBad:#b91c1c;
+  }
+  :root[data-theme="light"] [style*="#4ade80"]{color:#15803d!important}
+  :root[data-theme="light"] [style*="#fbbf24"]{color:#b45309!important}
+  :root[data-theme="light"] .card{box-shadow:0 1px 3px rgba(15,23,42,.08)}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.5}
   a{color:var(--accent)}
-  header{position:sticky;top:0;z-index:20;background:#0b1220;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  header{position:sticky;top:0;z-index:20;background:var(--hdr);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
   .brand{display:flex;align-items:center;gap:10px;font-weight:700}
   .brand .logo{background:var(--accent);color:#fff;border-radius:6px;padding:4px 8px;font-size:12px;letter-spacing:.5px}
   .brand small{display:block;color:var(--muted);font-weight:500;font-size:11px}
@@ -40,9 +54,9 @@
   .dropzone.drag,.dropzone:hover{border-color:var(--accent);background:rgba(59,130,246,.06);color:var(--text)}
   .muted{color:var(--muted)} .small{font-size:12px}
   .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
-  .pill.neu{background:rgba(34,197,94,.15);color:#4ade80}
-  .pill.dup{background:rgba(245,158,11,.15);color:#fbbf24}
-  .pill.bad{background:rgba(239,68,68,.15);color:#f87171}
+  .pill.neu{background:rgba(34,197,94,.15);color:var(--pillNeu)}
+  .pill.dup{background:rgba(245,158,11,.15);color:var(--pillDup)}
+  .pill.bad{background:rgba(239,68,68,.15);color:var(--pillBad)}
   .tablewrap{overflow:auto;border:1px solid var(--line);border-radius:8px}
   /* Lange Auflistungen begrenzen: ~10 Zeilen sichtbar, Rest per Scrollbar */
   #matchedList,#reviewList,#eingangList{max-height:480px;overflow-y:auto}
@@ -56,13 +70,13 @@
   .frow .fn{flex:1;overflow:hidden;text-overflow:ellipsis}
   .spin{width:15px;height:15px;border:2px solid var(--line2);border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:sp .7s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
-  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111827;border:1px solid var(--line2);color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:90vw}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--toast);border:1px solid var(--line2);color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:90vw}
   .toast.bad{border-color:var(--bad)}
   .summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
   .stat{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-width:96px}
   .stat b{font-size:20px;display:block}
   .hidden{display:none}
-  .hint{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:8px;padding:10px 12px;font-size:12.5px;color:#fcd9a1}
+  .hint{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:8px;padding:10px 12px;font-size:12.5px;color:var(--hintTxt)}
   details summary{cursor:pointer;color:var(--muted);font-size:12px;margin-top:8px}
   code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
 </style>
@@ -96,37 +110,20 @@
     <span class="logo">MV</span>
     <div>MV-Artikelmanager<small>Anlegen aus Rechnung · manuell · bearbeiten</small></div>
   </div>
-  <div class="status"><button type="button" onclick="location.replace(location.pathname+'?r='+Date.now())" title="App neu laden (Cache umgehen)" style="background:transparent;border:1px solid #3f4d63;color:#94a3b8;border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;margin-right:8px">🔄 Neu laden</button><a href="index.html" class="btn ghost" style="text-decoration:none;padding:5px 11px;margin-right:8px">&larr; Start</a>
+  <div class="status"><button type="button" id="themeBtn" title="Zwischen Tages- und Nachtansicht wechseln" style="background:transparent;border:1px solid var(--line2);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;margin-right:4px">☀️ Hell</button><button type="button" onclick="location.replace(location.pathname+'?r='+Date.now())" title="App neu laden (Cache umgehen)" style="background:transparent;border:1px solid var(--line2);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;margin-right:8px">🔄 Neu laden</button><a href="index.html" class="btn ghost" style="text-decoration:none;padding:5px 11px;margin-right:8px">&larr; Start</a>
     <span><span id="dotSb" class="dot off"></span><span id="sbTxt">Stamm nicht geladen</span></span>
     <span><span id="dotKey" class="dot off"></span>Claude-Key</span>
   </div>
 </header>
 
 <main>
-  <!-- CONFIG -->
-  <div class="card">
-    <h2><span class="step-no">0</span> Verbindung</h2>
-    <div class="sub">Der Anthropic-Key wird nur lokal in deinem Browser gespeichert (localStorage) und ausschließlich für die Rechnungs-Extraktion an Claude gesendet.</div>
-    <div class="row">
-      <div style="flex:1;min-width:280px">
-        <label>Anthropic (Claude) API-Key — für die Extraktion</label>
-        <div style="display:flex;gap:8px">
-          <input id="apiKey" type="password" placeholder="sk-ant-… hier einfügen" autocomplete="off">
-          <button class="btn ghost" id="toggleKey" type="button">anzeigen</button>
-        </div>
-      </div>
-      <button class="btn secondary" id="reloadStamm" type="button">Stamm aus Supabase laden</button>
-    </div>
-    <div id="stammInfo" class="small muted" style="margin-top:10px"></div>
-  </div>
-
   <!-- MODE SWITCH -->
   <div class="row" style="margin-bottom:16px;gap:8px">
-    <button class="btn" id="tabEingang" type="button">📥 Rechnungseingang</button>
+    <button class="btn" id="tabBearbeiten" type="button">🗂 Artikelstamm</button>
     <button class="btn ghost" id="tabAnlegen" type="button">➕ Anlegen</button>
-    <button class="btn ghost" id="tabBearbeiten" type="button">✏️ Bearbeiten</button>
     <button class="btn ghost" id="tabBaugruppen" type="button">🧩 Baugruppen</button>
     <button class="btn ghost" id="tabListen" type="button">⚙ Listen</button>
+    <button class="btn ghost" id="tabEingang" type="button" style="margin-left:auto">📥 Rechnungseingang</button>
   </div>
 
   <div id="modeEingang">
@@ -254,8 +251,8 @@
   <!-- MODE: BEARBEITEN -->
   <div id="modeBearbeiten" class="hidden">
     <div class="card">
-      <h2>Artikel bearbeiten</h2>
-      <div class="sub">Artikel suchen, auswählen und alle Felder anpassen. Die MV-Nummer ist fest und kann nicht geändert werden.</div>
+      <h2>🗂 Artikelstamm</h2>
+      <div class="sub">Artikel suchen (MV-Nummer, Art.nr., Bezeichnung, Lieferant …), auswählen und alle Daten ansehen bzw. bearbeiten. Die MV-Nummer ist fest.</div>
       <div class="row" style="margin-top:10px;align-items:center">
         <input id="editSearch" type="text" placeholder="Suche: MV-Code, Bezeichnung, Art.nr. oder Lieferant …" style="flex:1;min-width:240px">
         <button class="btn" id="editSearchBtn" type="button">Suchen</button>
@@ -294,11 +291,28 @@
   <div id="modeListen" class="hidden">
     <div class="card">
       <h2><span class="step-no">⚙</span> Listen verwalten</h2>
-      <div class="sub">Erlaubte Werte für die Dropdowns (Warengruppe, Lagerort, Lagerplatz). <b>Umbenennen</b> zieht alle betroffenen Artikel mit; <b>Löschen</b> entfernt nur die Auswahl — die Artikel behalten ihren Text.</div>
+      <div class="sub">Erlaubte Werte für die Dropdowns. <b>Umbenennen</b> zieht alle betroffenen Artikel mit – gibst du dabei den Namen eines <b>schon vorhandenen</b> Werts ein, werden beide <b>zusammengeführt</b>. <b>Löschen</b> entfernt nur die Auswahl — die Artikel behalten ihren Text.</div>
       <div class="row" style="margin:8px 0"><button class="btn" id="listenReload" type="button">🔄 Aktualisieren</button></div>
     </div>
     <div id="listenBox"></div>
   </div>
+
+  <!-- CONFIG (zugeklappt am Seitenende) -->
+  <details class="card" id="cfgBox" style="margin-top:28px">
+    <summary style="font-size:13px;margin:0">⚙ Verbindung &amp; Claude-API-Key</summary>
+    <div class="sub" style="margin-top:10px">Der Anthropic-Key wird nur lokal in deinem Browser gespeichert (localStorage) und ausschließlich für die Rechnungs-Extraktion an Claude gesendet.</div>
+    <div class="row">
+      <div style="flex:1;min-width:280px">
+        <label>Anthropic (Claude) API-Key — für die Extraktion</label>
+        <div style="display:flex;gap:8px">
+          <input id="apiKey" type="password" placeholder="sk-ant-… hier einfügen" autocomplete="off">
+          <button class="btn ghost" id="toggleKey" type="button">anzeigen</button>
+        </div>
+      </div>
+      <button class="btn secondary" id="reloadStamm" type="button">Stamm aus Supabase laden</button>
+    </div>
+    <div id="stammInfo" class="small muted" style="margin-top:10px"></div>
+  </details>
 </main>
 
 <script>
@@ -478,7 +492,7 @@ function setFileRow(id,ok,txt){
 
 async function handlePdfs(files){
   const apiKey=$("apiKey").value.trim();
-  if(!apiKey){ toast("Bitte zuerst den Claude API-Key oben eintragen.", true); return; }
+  if(!apiKey){ toast("Bitte zuerst den Claude API-Key eintragen (ganz unten unter „Verbindung“).", true); const cb=$("cfgBox"); if(cb){ cb.open=true; cb.scrollIntoView({behavior:"smooth"}); } return; }
   for(const f of files){
     const id = "f"+Date.now()+Math.floor(Math.random()*1e4);
     addFileRow(id, f.name);
@@ -1147,7 +1161,7 @@ function setMode(mode){
 }
 $("tabEingang").addEventListener("click", ()=>{ setMode("eingang"); loadEingang(); });
 $("tabAnlegen").addEventListener("click", ()=>{ EINGANG_CURRENT=null; HIDE_OK_MATCHED=false; setMode("anlegen"); });
-$("tabBearbeiten").addEventListener("click", ()=>setMode("bearbeiten"));
+$("tabBearbeiten").addEventListener("click", ()=>{ setMode("bearbeiten"); const s=$("editSearch"); if(s) s.focus(); });
 $("tabBaugruppen").addEventListener("click", ()=>{ setMode("baugruppen"); loadBaugruppen(); });
 $("tabListen").addEventListener("click", ()=>{ setMode("listen"); loadListen(); });
 $("listenReload").addEventListener("click", loadListen);
@@ -1212,9 +1226,24 @@ async function listenAdd(kat){
 }
 async function listenRename(kat, id){
   const it=(LISTEN[kat]||[]).find(x=>x.id===id); if(!it) return;
-  const neu=(prompt("Wert umbenennen:", it.wert)||"").trim();
+  const neu=(prompt("Wert umbenennen – oder den Namen eines vorhandenen Werts eingeben, um beide zusammenzuführen:", it.wert)||"").trim();
   if(!neu || neu===it.wert) return;
   const c0=countUsage(kat, it.wert)||0;
+  // Ziel existiert schon (Groß/Klein egal) -> zusammenführen statt umbenennen
+  const ziel=(LISTEN[kat]||[]).find(x=>x.id!==id && String(x.wert).toLowerCase()===neu.toLowerCase());
+  if(ziel){
+    if(!confirm('„'+ziel.wert+'“ gibt es schon.\n\nZusammenführen?\n'+c0+' Artikel werden von „'+it.wert+'“ auf „'+ziel.wert+'“ umgestellt, „'+it.wert+'“ verschwindet aus der Liste.')) return;
+    try{
+      const { error:e1 } = await db.from("artikel").update({[kat]:ziel.wert}).eq(kat, it.wert);
+      if(e1) throw e1;
+      const { error:e2 } = await db.from("stammdaten_liste").delete().eq("id", id);
+      if(e2) throw e2;
+      if(STAMM.loaded) for(const r of STAMM.rows){ if((r[kat]||"")===it.wert) r[kat]=ziel.wert; }
+      toast("Zusammengeführt: „"+it.wert+"“ → „"+ziel.wert+"“ · "+c0+" Artikel umgestellt");
+      loadListen();
+    }catch(e){ toast("Fehler beim Zusammenführen: "+(e.message||e), true); }
+    return;
+  }
   try{
     const { error:e1 } = await db.from("stammdaten_liste").update({wert:neu}).eq("id", id);
     if(e1) throw e1;
@@ -1907,7 +1936,18 @@ async function bgSavePrice(){
 
 /* ---------- Init ---------- */
 document.addEventListener("change", e=>{ const s=e.target; if(s && s.tagName==="SELECT" && s.dataset && s.dataset.listkat!=null) onListSelectChange(s); });
-setMode("eingang");
+/* Tages-/Nachtansicht umschalten (Wahl bleibt im Browser gespeichert) */
+function applyTheme(t){
+  if(t==="light") document.documentElement.setAttribute("data-theme","light");
+  else document.documentElement.removeAttribute("data-theme");
+  const b=$("themeBtn"); if(b) b.textContent = (t==="light") ? "🌙 Dunkel" : "☀️ Hell";
+}
+applyTheme(document.documentElement.getAttribute("data-theme")==="light" ? "light" : "dark");
+$("themeBtn").addEventListener("click", ()=>{
+  const t = document.documentElement.getAttribute("data-theme")==="light" ? "dark" : "light";
+  applyTheme(t); try{ localStorage.setItem("mv_theme", t); }catch(e){}
+});
+setMode("bearbeiten");   // Start im Tab „Artikelstamm"
 loadListenData().then(fillManualSelects).catch(()=>{});
 loadStamm().then(loadEingang);
 </script>
