@@ -128,8 +128,7 @@
 <main>
   <!-- MODE SWITCH -->
   <div class="row" style="margin-bottom:16px;gap:8px">
-    <button class="btn" id="tabBearbeiten" type="button">🗂 Artikelstamm</button>
-    <button class="btn ghost" id="tabAnlegen" type="button">➕ Anlegen</button>
+    <button class="btn" id="tabAnlegen" type="button">🗂 Artikelstamm</button>
     <button class="btn ghost" id="tabBaugruppen" type="button">🧩 Baugruppen</button>
     <button class="btn ghost" id="tabListen" type="button">⚙ Listen</button>
     <button class="btn ghost" id="tabEingang" type="button" style="margin-left:auto">📥 Rechnungseingang</button>
@@ -154,15 +153,17 @@
   <div id="modeAnlegen" class="hidden">
   <!-- NEUER ARTIKEL: erst Nummer prüfen, dann anlegen -->
   <div class="card" id="naCard">
-    <h2>➕ Neuen Artikel anlegen</h2>
-    <div class="sub">Zuerst die Nummer eingeben oder scannen – es wird geprüft, ob es den Artikel schon gibt.</div>
+    <h2>🗂 Artikelstamm</h2>
+    <div class="sub">Nummer scannen oder Suchbegriff eingeben – durchsucht alle Felder. Gibt es den Artikel noch nicht, kannst du ihn direkt anlegen.</div>
     <div class="row" style="align-items:center">
-      <input id="naNr" type="text" placeholder="Art.nr. Lieferant, Art.nr. Hersteller, EAN oder MV-Nummer" style="flex:1;min-width:260px;font-size:15px;padding:10px 12px" autocomplete="off">
-      <button class="btn" id="naCheckBtn" type="button">Prüfen</button>
-      <button class="btn ghost" id="naNoNrBtn" type="button" title="Für Artikel ohne Lieferanten-/Herstellernummer">ohne Nummer weiter</button>
+      <input id="naNr" type="text" placeholder="Nummer scannen oder Suchbegriff (Bezeichnung, Art.nr., EAN, MV-Nummer, Lieferant, Maß …)" style="flex:1;min-width:260px;font-size:15px;padding:10px 12px" autocomplete="off">
+      <button class="btn" id="naCheckBtn" type="button">Suchen</button>
+      <button class="btn ok" id="naNoNrBtn" type="button" title="Neuen Artikel anlegen">＋ Neuer Artikel</button>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;margin:0"><input type="checkbox" id="naShowArchived" style="width:auto"> auch archivierte</label>
     </div>
     <div id="naResult" style="margin-top:12px"></div>
     <div id="naForm" class="hidden" style="margin-top:12px">
+      <div style="font-weight:700;font-size:15px;margin-bottom:10px">＋ Neuen Artikel anlegen</div>
       <div class="acGrid">
         <div style="grid-column:1/-1"><label>Bezeichnung *</label><input id="m_bez" type="text" placeholder="Pflichtfeld" autocomplete="off"><div id="naSimilar" style="margin-top:6px"></div></div>
         <div style="grid-column:1/-1"><label>Interne Bezeichnung / Suchbegriffe</label><input id="m_alias" type="text" placeholder="z. B. C-Schiene (macht den Artikel leichter auffindbar)"></div>
@@ -200,7 +201,7 @@
       <div id="naModalBez" class="muted" style="margin-top:2px"></div>
       <div class="row" style="justify-content:center;margin-top:16px">
         <button class="btn ok" id="naModalOk" type="button">OK – nächster Artikel</button>
-        <button class="btn ghost" id="naModalOpen" type="button">Im Artikelstamm öffnen</button>
+        <button class="btn ghost" id="naModalOpen" type="button">Artikel ansehen</button>
       </div>
     </div>
   </div>
@@ -283,18 +284,8 @@
   </div><!-- /modeAnlegen -->
 
   <!-- MODE: BEARBEITEN -->
+  <!-- Nur noch für „✎ korrigieren" aus dem Rechnungseingang (kein eigener Reiter) -->
   <div id="modeBearbeiten" class="hidden">
-    <div class="card">
-      <h2>🗂 Artikelstamm</h2>
-      <div class="sub">Artikel suchen (MV-Nummer, Art.nr., Bezeichnung, Lieferant …), auswählen und alle Daten ansehen bzw. bearbeiten. Die MV-Nummer ist fest.</div>
-      <div class="row" style="margin-top:10px;align-items:center">
-        <input id="editSearch" type="text" placeholder="Artikelnummer, MV-Nummer, EAN oder Suchbegriff (scannen oder tippen) …" style="flex:1;min-width:240px;font-size:15px;padding:10px 12px" autocomplete="off">
-        <button class="btn" id="editSearchBtn" type="button">Suchen</button>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap"><input type="checkbox" id="editShowArchived" style="width:auto"> auch archivierte</label>
-      </div>
-      <div id="editResults" style="margin-top:10px;display:flex;flex-direction:column;gap:5px;max-height:55vh;overflow-y:auto"></div>
-    </div>
-
     <div class="card hidden" id="editFormCard">
       <h2>Artikel <span id="editMvCode" style="color:var(--accent)"></span></h2>
       <div class="sub">Alle Daten auf einen Blick – Felder direkt ändern und speichern. Die MV-Nummer ist fest.</div>
@@ -1158,9 +1149,8 @@ function setMode(mode){
   $("modeBearbeiten").classList.toggle("hidden", mode!=="bearbeiten");
   $("modeBaugruppen").classList.toggle("hidden", mode!=="baugruppen");
   $("modeListen").classList.toggle("hidden", mode!=="listen");
-  $("tabEingang").className    = "btn"+(mode==="eingang"?"":" ghost");
+  $("tabEingang").className    = "btn"+((mode==="eingang"||mode==="bearbeiten")?"":" ghost");   // „bearbeiten" = Stamm-Korrektur aus einer Rechnung
   $("tabAnlegen").className     = "btn"+(mode==="anlegen"?"":" ghost");
-  $("tabBearbeiten").className  = "btn"+(mode==="bearbeiten"?"":" ghost");
   $("tabBaugruppen").className  = "btn"+(mode==="baugruppen"?"":" ghost");
   $("tabListen").className      = "btn"+(mode==="listen"?"":" ghost");
   const eb=$("eingangBar"); if(eb) eb.classList.toggle("hidden", !(mode==="anlegen" && EINGANG_CURRENT));
@@ -1171,7 +1161,6 @@ function setMode(mode){
 }
 $("tabEingang").addEventListener("click", ()=>{ setMode("eingang"); loadEingang(); });
 $("tabAnlegen").addEventListener("click", ()=>{ EINGANG_CURRENT=null; HIDE_OK_MATCHED=false; setMode("anlegen"); const n=$("naNr"); if(n) n.focus(); });
-$("tabBearbeiten").addEventListener("click", ()=>{ setMode("bearbeiten"); const s=$("editSearch"); if(s) s.focus(); });
 $("tabBaugruppen").addEventListener("click", ()=>{ setMode("baugruppen"); loadBaugruppen(); });
 $("tabListen").addEventListener("click", ()=>{ setMode("listen"); loadListen(); });
 $("listenReload").addEventListener("click", loadListen);
@@ -1503,14 +1492,12 @@ const EDIT_FIELDS = [
   ["bestellweg","Bestellweg","text"], ["bestell_mail","Bestell-Mail","text"], ["produktlink","Produktlink","text","full"],
   ["aktiv","Status","aktivsel"]
 ];
-let EDIT_CURRENT = null, EDIT_HITS = {};
+let EDIT_CURRENT = null;
 
-$("editSearchBtn").addEventListener("click", ()=>editSearch(true));
-$("editSearch").addEventListener("keydown", e=>{ if(e.key==="Enter") editSearch(true); });
 function normLoose(s){ return norm(s).replace(/[\s.\-_/]/g,""); }
 function countOcc(text, term){ if(!term) return 0; let n=0,i=0; while((i=text.indexOf(term,i))!==-1){ n++; i+=term.length; } return n; }
 /* Felder, die zusätzlich zur Bezeichnung durchsucht werden (Herstellername, Lagerort, Maß … alle sinnvollen Textspalten). */
-const SEARCH_OTHER_FIELDS = ["alias","lieferant","hersteller","art_nr_lieferant","art_nr_hersteller","mv_code","warengruppe","lagerort","lagerplatz","mass","farbe","einheit","bestellweg","produktlink","bestell_mail"];
+const SEARCH_OTHER_FIELDS = ["alias","lieferant","hersteller","art_nr_lieferant","art_nr_hersteller","ean","mv_code","mv_nr","warengruppe","lagerort","lagerplatz","mass","farbe","einheit","vpe_menge","ek_exkl","vk_inkl","bestellweg","produktlink","bestell_mail"];
 /* Kontext-/Mehrwortsuche über den geladenen Stamm (wie in der Bestell-App):
    exakte Artikelnummer zuerst; sonst muss JEDES Wort vorkommen, Treffer im Namen zählen doppelt. */
 function searchStamm(q){
@@ -1539,30 +1526,6 @@ function searchStamm(q){
   scored.sort((x,y)=>y.score-x.score);         // meiste Treffer zuerst
   return scored.map(s=>s.a);
 }
-function editSearch(autoOpen){
-  const q=$("editSearch").value.trim(); if(!q){ $("editResults").innerHTML=""; return; }
-  if(!STAMM.loaded){ toast("Bitte zuerst den Stamm laden (oben).", true); return; }
-  const showArch = $("editShowArchived") && $("editShowArchived").checked;
-  let matches=searchStamm(q);
-  if(!showArch) matches=matches.filter(a=>a.aktiv!==false);   // archivierte standardmäßig ausblenden
-  if(!matches.length){ $("editResults").innerHTML='<div class="small muted">Keine Treffer.'+(!showArch?' (Archivierte sind ausgeblendet.)':'')+'</div>'; return; }
-  const top=matches.slice(0,200);
-  EDIT_HITS={};
-  $("editResults").innerHTML = top.map(a=>{ EDIT_HITS[a.mv_code]=a;
-    const arch = a.aktiv===false;
-    const badge = arch ? " <span class='pill dup'>archiviert</span>" : "";
-    const actBtn = arch
-      ? `<button class="btn ghost" data-react="${esc(a.mv_code)}" style="padding:4px 10px" title="Wieder aktiv setzen">↩ Reaktivieren</button>`
-      : `<button class="btn ghost" data-arch="${esc(a.mv_code)}" style="padding:4px 10px" title="Artikel archivieren (nicht löschen)">🗄 Archivieren</button>`;
-    return `<div class="frow"${arch?' style="opacity:.6"':''}><b style="min-width:80px">${esc(a.mv_code)}</b><span class="fn">${esc(a.bezeichnung||"")}${badge} <span class="muted">· ${esc(a.lieferant||"")}${a.hersteller?" · "+esc(a.hersteller):""}${a.mass?" · "+esc(a.mass):""}${a.art_nr_lieferant?" · "+esc(a.art_nr_lieferant):""}${a.alias?" · 🔎 "+esc(a.alias):""}</span></span>${actBtn}<button class="btn" data-edit="${esc(a.mv_code)}" style="padding:4px 12px">bearbeiten</button></div>`;
-  }).join("");
-  $("editResults").querySelectorAll("button[data-edit]").forEach(b=>b.addEventListener("click",()=>loadEditForm(EDIT_HITS[b.dataset.edit])));
-  $("editResults").querySelectorAll("button[data-arch]").forEach(b=>b.addEventListener("click",()=>setAktiv(EDIT_HITS[b.dataset.arch], false)));
-  $("editResults").querySelectorAll("button[data-react]").forEach(b=>b.addEventListener("click",()=>setAktiv(EDIT_HITS[b.dataset.react], true)));
-  if(matches.length>top.length) $("editResults").insertAdjacentHTML("beforeend", '<div class="small muted" style="padding:6px 2px">… '+(matches.length-top.length)+' weitere Treffer – Suche verfeinern.</div>');
-  // Genau ein Treffer (z. B. Nummer gescannt) -> Artikel direkt öffnen
-  if(autoOpen===true && matches.length===1) loadEditForm(matches[0]);
-}
 async function setAktiv(a, aktiv){
   if(!a) return;
   if(!aktiv && !confirm('Artikel '+a.mv_code+' archivieren?\nEr bleibt erhalten, wird aber standardmäßig ausgeblendet und nicht mehr angeboten.')) return;
@@ -1571,10 +1534,9 @@ async function setAktiv(a, aktiv){
     if(error) throw error;
     a.aktiv=aktiv;   // In-Memory-Stamm mitziehen (a ist die STAMM.rows-Referenz)
     toast(aktiv?("Reaktiviert: "+a.mv_code):("Archiviert: "+a.mv_code));
-    editSearch();
+    if(NA_HITS.length>1) naRenderList(NA_HITS);   // Trefferliste im Artikelstamm aktualisieren
   }catch(e){ toast("Fehler: "+(e.message||e), true); }
 }
-$("editShowArchived").addEventListener("change", editSearch);
 /* ===== Artikelkarte: gemeinsamer Baustein (Artikelstamm-Tab + Anlegen) =====
    Kopf wie die Etiketten-Vorschau, darunter alle Felder direkt bearbeitbar. pfx = ID-Präfix der Felder. */
 function artCardHead(a){
@@ -1636,7 +1598,7 @@ function loadEditForm(a){
 }
 $("editCancelBtn").addEventListener("click", ()=>{
   $("editFormCard").classList.add("hidden"); EDIT_CURRENT=null;
-  if(EDIT_RETURN) returnToRechnung();
+  if(EDIT_RETURN) returnToRechnung(); else setMode("anlegen");
 });
 /* Stamm-Artikel aus der Neu-Hinweiszeile heraus korrigieren – ohne den Rechnungs-Stand zu verlieren */
 let EDIT_RETURN=false;
@@ -1684,57 +1646,72 @@ $("editSaveBtn").addEventListener("click", async ()=>{
     await saveArtCard(EDIT_CURRENT, "ef_");
     $("editHead").innerHTML = artCardHead(EDIT_CURRENT);
     $("editSaveInfo").innerHTML = savedBadge();
-    editSearch(false);
   }catch(e){ $("editSaveInfo").innerHTML = errBadge(e); }
   $("editSaveBtn").disabled=false;
 });
 
-/* ===== Neuen Artikel anlegen: Nummer prüfen -> vorhanden? Karte : Formular -> Anlegen -> Bestätigung ===== */
-let NA_CUR=null, NA_LAST=null, NA_SIM_T=null;
+/* ===== Reiter „Artikelstamm": suchen (Nummer ODER Freitext über alle Felder) -> Karte; nicht da -> neu anlegen ===== */
+let NA_CUR=null, NA_LAST=null, NA_SIM_T=null, NA_HITS=[];
 function findByNumber(raw){
   const q=normArt(raw); if(!q) return [];
   return STAMM.rows.filter(a=> normArt(a.art_nr_lieferant)===q || normArt(a.art_nr_hersteller)===q
     || (a.ean!=null && normArt(a.ean)===q) || normArt(a.mv_code)===q || String(a.mv_nr)===q);
 }
-function looksLikeEan(raw){ const d=String(raw||"").replace(/\s/g,""); return /^\d{8}$|^\d{12,14}$/.test(d); }
 function mval(id){ const el=$(id); if(!el) return ""; const v=el.value; return v==="__new__"?"":clean(v); }
 function naReset(){
-  NA_CUR=null; $("naNr").value=""; $("naResult").innerHTML=""; $("naSimilar").innerHTML="";
+  NA_CUR=null; NA_HITS=[]; $("naNr").value=""; $("naResult").innerHTML=""; $("naSimilar").innerHTML="";
   $("naForm").classList.add("hidden");
   MANUAL_FIELDS.forEach(id=>{ const el=$(id); if(el) el.value=""; });
   fillManualSelects();
   $("naNr").focus();
 }
 function naCheck(){
-  const raw=clean($("naNr").value);
-  if(!raw){ toast("Bitte eine Nummer eingeben – oder „ohne Nummer weiter“.", true); $("naNr").focus(); return; }
+  const q=clean($("naNr").value);
+  if(!q){ $("naResult").innerHTML=""; $("naNr").focus(); return; }
   if(!STAMM.loaded){ toast("Der Stamm wird noch geladen – bitte kurz warten.", true); return; }
-  $("naSimilar").innerHTML="";
-  const hits=findByNumber(raw);
+  $("naForm").classList.add("hidden"); $("naSimilar").innerHTML="";
+  const showArch=$("naShowArchived").checked;
+  // 1) exakte Nummer (Art.nr., EAN, MV) – archivierte immer mit anzeigen, damit nichts doppelt angelegt wird
+  let hits=findByNumber(q);
+  // 2) sonst Freitext über alle Felder (jedes Wort muss irgendwo vorkommen)
+  if(!hits.length){ hits=searchStamm(q); if(!showArch) hits=hits.filter(a=>a.aktiv!==false); }
+  NA_HITS=hits;
   if(hits.length===1){ naShowExisting(hits[0]); return; }
-  if(hits.length>1){
-    $("naForm").classList.add("hidden");
-    $("naResult").innerHTML='<div class="okbox">✓ Diese Nummer gibt es schon bei <b>'+hits.length+' Artikeln</b> – bitte einen öffnen:</div>'
-      + hits.map(a=>`<div class="frow"${a.aktiv===false?' style="opacity:.6"':''}><b style="min-width:80px">${esc(a.mv_code)}</b><span class="fn">${esc(a.bezeichnung||"")} <span class="muted">· ${esc(a.lieferant||"")}${a.art_nr_lieferant?" · "+esc(a.art_nr_lieferant):""}</span>${a.aktiv===false?' <span class="pill dup">archiviert</span>':''}</span><button class="btn" data-naopen="${a.id}" style="padding:4px 12px">öffnen</button></div>`).join("");
-    $("naResult").querySelectorAll("button[data-naopen]").forEach(b=>b.addEventListener("click",()=>naShowExisting(hits.find(h=>String(h.id)===b.dataset.naopen))));
+  if(!hits.length){
+    $("naResult").innerHTML='<div class="hint">Kein Artikel gefunden für <b>„'+esc(q)+'“</b>.'+(!showArch?' (Archivierte sind ausgeblendet.)':'')
+      +'<div style="margin-top:8px"><button class="btn ok" id="naNotFoundNew" type="button">＋ Neuen Artikel anlegen</button></div></div>';
+    $("naNotFoundNew").addEventListener("click", naShowForm);
     return;
   }
-  naShowForm(raw);   // nicht vorhanden -> restliche Daten erfassen
+  naRenderList(hits);
 }
-function naShowForm(raw){
+function naRenderList(hits){
+  const top=hits.slice(0,200);
+  $("naResult").innerHTML='<div class="small muted" style="margin-bottom:6px">'+hits.length+' Treffer – Artikel anklicken zum Öffnen:</div>'
+    +'<div style="display:flex;flex-direction:column;gap:5px;max-height:55vh;overflow-y:auto">'
+    + top.map(a=>{
+        const arch=a.aktiv===false;
+        const act = arch
+          ? `<button class="btn ghost" data-nareact="${a.id}" style="padding:4px 10px" title="Wieder aktiv setzen">↩ Reaktivieren</button>`
+          : `<button class="btn ghost" data-naarch="${a.id}" style="padding:4px 10px" title="Artikel archivieren (nicht löschen)">🗄 Archivieren</button>`;
+        return `<div class="frow" data-naopen="${a.id}" style="cursor:pointer${arch?';opacity:.6':''}"><b style="min-width:80px">${esc(a.mv_code)}</b><span class="fn">${esc(a.bezeichnung||"")}${arch?" <span class='pill dup'>archiviert</span>":""} <span class="muted">· ${esc(a.lieferant||"")}${a.hersteller?" · "+esc(a.hersteller):""}${a.mass?" · "+esc(a.mass):""}${a.art_nr_lieferant?" · "+esc(a.art_nr_lieferant):""}${a.alias?" · 🔎 "+esc(a.alias):""}</span></span>${act}<button class="btn" data-naopen="${a.id}" style="padding:4px 12px">öffnen</button></div>`;
+      }).join("")
+    +'</div>'
+    +(hits.length>top.length?'<div class="small muted" style="padding:6px 2px">… '+(hits.length-top.length)+' weitere Treffer – Suche verfeinern.</div>':'');
+  const byId=id=>hits.find(h=>String(h.id)===String(id));
+  $("naResult").querySelectorAll("[data-naopen]").forEach(el=>el.addEventListener("click",e=>{ if(e.target.closest("[data-naarch],[data-nareact]")) return; e.stopPropagation(); naShowExisting(byId(el.dataset.naopen)); }));
+  $("naResult").querySelectorAll("[data-naarch]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); setAktiv(byId(b.dataset.naarch), false); }));
+  $("naResult").querySelectorAll("[data-nareact]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); setAktiv(byId(b.dataset.nareact), true); }));
+}
+/* Leeres Anlege-Formular (bewusst nichts aus dem Suchfeld übernehmen) */
+function naShowForm(){
   NA_CUR=null;
   MANUAL_FIELDS.forEach(id=>{ const el=$(id); if(el) el.value=""; });
   fillManualSelects();
-  let wohin="";
-  if(raw){
-    if(looksLikeEan(raw)){ $("m_anrh").value=raw; wohin="Art.nr. Hersteller / EAN"; }
-    else { $("m_anrl").value=raw; wohin="Art.nr. Lieferant"; }
-  }
-  $("naResult").innerHTML = raw
-    ? '<div class="hint">Die Nummer <b>'+esc(raw)+'</b> ist noch <b>nicht im Stamm</b>. Bitte die restlichen Daten eintragen. Die Nummer steht schon im Feld <b>'+wohin+'</b> (bei Bedarf ins andere Feld verschieben).</div>'
-    : '<div class="hint">Artikel ohne Nummer – bitte die Daten eintragen. Achte unten auf <b>ähnliche Artikel</b>, damit nichts doppelt angelegt wird.</div>';
+  $("naResult").innerHTML='';
   $("naSimilar").innerHTML="";
   $("naForm").classList.remove("hidden");
+  $("naForm").scrollIntoView({behavior:"smooth", block:"start"});
   $("m_bez").focus();
 }
 function naShowExisting(a){
@@ -1743,18 +1720,19 @@ function naShowExisting(a){
   $("naForm").classList.add("hidden");
   $("naSimilar").innerHTML="";
   $("naResult").innerHTML =
-    '<div class="okbox">✓ <b>Gibt es schon im Stamm</b> – kein neuer Artikel nötig. Hier kannst du die Daten prüfen und direkt ändern.'
-      +(a.aktiv===false?' <b>Achtung: archiviert</b> – zum Reaktivieren unten den Status auf „Aktiv“ stellen.':'')+'</div>'
+    (a.aktiv===false?'<div class="hint" style="margin-bottom:12px"><b>Archivierter Artikel</b> – zum Reaktivieren unten den Status auf „Aktiv“ stellen und speichern.</div>':'')
     +'<div id="afHead">'+artCardHead(a)+'</div>'
     +'<div class="acGrid">'+artCardFields(a,"af_")+'</div>'
     +'<div class="row" style="margin-top:12px"><button class="btn ok" id="afSave" type="button">✓ Änderungen speichern</button>'
-    +'<button class="btn ghost" id="afNew" type="button">Andere Nummer prüfen</button><span id="afInfo" class="small muted"></span></div>';
+    +(NA_HITS.length>1?'<button class="btn ghost" id="afBack" type="button">← zurück zur Trefferliste</button>':'')
+    +'<button class="btn ghost" id="afNew" type="button">Neue Suche</button><span id="afInfo" class="small muted"></span></div>';
   $("afSave").addEventListener("click", async ()=>{
     $("afSave").disabled=true; $("afInfo").innerHTML='<span class="spin"></span> speichere…';
     try{ await saveArtCard(NA_CUR,"af_"); $("afHead").innerHTML=artCardHead(NA_CUR); $("afInfo").innerHTML=savedBadge(); }
     catch(e){ $("afInfo").innerHTML=errBadge(e); }
     $("afSave").disabled=false;
   });
+  if($("afBack")) $("afBack").addEventListener("click", ()=>naRenderList(NA_HITS));
   $("afNew").addEventListener("click", naReset);
   $("naResult").scrollIntoView({behavior:"smooth", block:"start"});
 }
@@ -1821,7 +1799,8 @@ async function naCreate(){
 }
 $("naCheckBtn").addEventListener("click", naCheck);
 $("naNr").addEventListener("keydown", e=>{ if(e.key==="Enter") naCheck(); });
-$("naNoNrBtn").addEventListener("click", ()=>naShowForm(""));
+$("naNoNrBtn").addEventListener("click", ()=>naShowForm());
+$("naShowArchived").addEventListener("change", ()=>{ if(clean($("naNr").value)) naCheck(); });
 $("naCreateBtn").addEventListener("click", naCreate);
 $("naResetBtn").addEventListener("click", naReset);
 $("m_bez").addEventListener("input", ()=>{ clearTimeout(NA_SIM_T); NA_SIM_T=setTimeout(naSimilar, 400); });
@@ -1829,12 +1808,12 @@ $("naModalOk").addEventListener("click", ()=>{ $("naModal").classList.add("hidde
 $("naModalOpen").addEventListener("click", ()=>{
   $("naModal").classList.add("hidden");
   const last=NA_LAST;
-  naReset(); setMode("bearbeiten");
+  naReset();
   if(last){
-    // direkt den angelegten Datensatz öffnen – unabhängig davon, ob der Stamm schon neu geladen ist
+    // direkt den angelegten Datensatz als Karte zeigen – unabhängig davon, ob der Stamm schon neu geladen ist
     const a=STAMM.rows.find(r=>r.id===last.id) || last;
-    $("editSearch").value=last.mv_code||""; $("editResults").innerHTML="";
-    loadEditForm(a);
+    $("naNr").value=last.mv_code||"";
+    naShowExisting(a);
   }
 });
 
@@ -2135,7 +2114,8 @@ $("themeBtn").addEventListener("click", ()=>{
   const t = document.documentElement.getAttribute("data-theme")==="light" ? "dark" : "light";
   applyTheme(t); try{ localStorage.setItem("mv_theme", t); }catch(e){}
 });
-setMode("bearbeiten");   // Start im Tab „Artikelstamm"
+setMode("anlegen");   // Start im Reiter „Artikelstamm"
+{ const n=$("naNr"); if(n) n.focus(); }
 loadListenData().then(fillManualSelects).catch(()=>{});
 loadStamm().then(loadEingang);
 </script>
