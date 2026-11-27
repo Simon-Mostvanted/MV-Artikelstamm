@@ -87,6 +87,7 @@
   .okbox{background:rgba(34,197,94,.10);border:1px solid var(--ok);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px}
   .modalBg{position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:16px}
   .modalBg.hidden{display:none}
+  #eingangBar.hidden{display:none !important}
   code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
 </style>
 </head>
@@ -223,13 +224,12 @@
     </div>
     <div id="fileList" class="flist"></div>
     <div id="capCount" class="small" style="margin-top:12px"></div>
-    <div id="capPreview" class="tablewrap hidden" style="margin-top:10px;max-height:340px;overflow-y:auto"><table id="capTable"></table></div>
   </details>
 
   <!-- STEP 2: MATCH & ENRICH -->
   <div class="card hidden" id="matchCard">
-    <h2><span class="step-no">2</span> Abgleich &amp; Ergänzen</h2>
-    <div class="sub">Neue Artikel werden gegen den Supabase-Stamm geprüft (Lieferant + Art.nr.Lieferant, sowie Art.nr.Hersteller). Ergänze die fehlenden Felder – dann übernehmen.</div>
+    <h2>📄 Erkannte Artikel</h2>
+    <div class="sub">Automatisch gegen den Artikelstamm geprüft. Neue Artikel rechts direkt <b>anlegen</b> – oder anklicken / <b>✎ Bearbeiten</b>, um alle Felder zu sehen und zu ergänzen.</div>
     <div id="eingangBar" class="hidden" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;padding:8px 12px;border:1px solid var(--accent);border-radius:8px;background:rgba(99,102,241,.08)">
       <span class="small">📥 Aus Rechnungseingang: <b id="eingangBarName"></b></span>
       <span style="display:flex;gap:6px">
@@ -247,7 +247,8 @@
       <div class="small muted" style="margin-bottom:8px">Art.-Nr. oder Bezeichnung gibt es schon im Stamm, aber der Lieferantenname weicht ab. Entscheide je Zeile: <b>derselbe Artikel</b> (dann wird der EK abgeglichen) oder <b>wirklich neu</b>. Namen/Bezeichnung kannst du optional per Klick angleichen.</div>
       <div id="reviewList" style="display:flex;flex-direction:column;gap:10px"></div>
     </div>
-    <div class="row" style="margin-bottom:10px">
+    <div style="font-weight:600;margin:4px 0 8px">🆕 Neue Artikel</div>
+    <div class="row" style="margin-bottom:10px;align-items:flex-end">
       <div>
         <label>Warengruppe für alle Neuen setzen</label>
         <div style="display:flex;gap:6px">
@@ -262,25 +263,12 @@
           <button class="btn ghost" id="bulkLoBtn" type="button">↧ übernehmen</button>
         </div>
       </div>
+      <div style="margin-left:auto"><button class="btn ok hidden" id="bulkCreateBtn" type="button">✓ Alle anlegen</button></div>
     </div>
-    <div class="tablewrap" style="max-height:460px"><table id="newTable"></table></div>
+    <div id="newList" style="display:flex;flex-direction:column;gap:8px"></div>
     <details id="dupDetails"><summary>Übersprungene (Dubletten / ungültig) anzeigen</summary><div id="dupList" class="small" style="margin-top:8px"></div></details>
   </div>
 
-  <!-- STEP 3: COMMIT -->
-  <div class="card hidden" id="commitCard">
-    <h2><span class="step-no">3</span> In Supabase übernehmen</h2>
-    <div class="sub">Beim Einfügen vergibt die Datenbank automatisch die nächste MV-Nummer. Bestehende Artikel werden nicht verändert.</div>
-    <div class="row" style="margin-top:12px">
-      <button class="btn ok" id="commitBtn" type="button">✓ <span id="commitLabel">Neue Artikel übernehmen</span></button>
-      <span id="commitInfo" class="small muted"></span>
-    </div>
-    <div id="resultWrap" class="hidden" style="margin-top:16px">
-      <div class="summary" id="resultSummary"></div>
-      <div class="tablewrap"><table id="resultTable"></table></div>
-      <button class="btn secondary" id="exportBtn" type="button" style="margin-top:12px">⬇ Ergebnis als CSV</button>
-    </div>
-  </div>
   </div><!-- /modeAnlegen -->
 
   <!-- MODE: BEARBEITEN -->
@@ -550,6 +538,7 @@ async function handlePdfs(files){
     }catch(e){ setFileRow(id,false, e.message||String(e)); }
   }
   refreshCapture();
+  if(CANDIDATES.length) runMatch();   // direkt abgleichen – kein Zwischenschritt mehr
 }
 
 $("pdfDrop").addEventListener("click", ()=>$("pdfInput").click());
@@ -609,6 +598,7 @@ function readXlsx(file){
       row.innerHTML='<span style="color:var(--ok)">✓</span><span class="fn">'+file.name.replace(/</g,"&lt;")+'</span><span class="muted">'+n+' Zeilen</span>';
       $("fileList").appendChild(row);
       refreshCapture();
+      if(CANDIDATES.length) runMatch();
     }catch(err){ toast("Excel/CSV-Fehler: "+(err.message||err), true); }
   };
   rd.readAsArrayBuffer(file);
@@ -617,19 +607,9 @@ function readXlsx(file){
 function refreshCapture(){
   const n=CANDIDATES.length;
   $("capCount").innerHTML = n
-    ? "<b>"+n+"</b> Artikel erfasst. &nbsp; <button class='btn' id='goMatch' type='button'>Weiter zum Abgleich →</button> &nbsp; <button class='btn ghost' id='clearCapBtn' type='button'>🗑 Erfassung leeren</button>"
+    ? "<b>"+n+"</b> Artikel erfasst – Ergebnis siehe unten. &nbsp; <button class='btn ghost' id='clearCapBtn' type='button'>🗑 Erfassung leeren</button>"
     : "";
-  const b=$("goMatch"); if(b) b.addEventListener("click", runMatch);
   const cb=$("clearCapBtn"); if(cb) cb.addEventListener("click", clearCapture);
-  const pv=$("capPreview");
-  if(n){
-    let h="<thead><tr><th>#</th><th>Bezeichnung</th><th>Lieferant</th><th>Art.nr.Lief.</th><th>Art.nr.Herst./EAN</th><th>EK</th><th>Quelle</th><th></th></tr></thead><tbody>";
-    CANDIDATES.forEach((c,i)=>{
-      h+="<tr><td class='muted'>"+(i+1)+"</td><td>"+esc(c.bezeichnung)+"</td><td>"+esc(c.lieferant)+"</td><td>"+esc(c.art_nr_lieferant)+"</td><td>"+esc(c.art_nr_hersteller)+"</td><td>"+(c.ek_exkl==null?"":c.ek_exkl)+"</td><td class='muted' style='max-width:160px;overflow:hidden;text-overflow:ellipsis'>"+esc(c.quelle||"")+"</td><td><button class='btn ghost' data-crm='"+i+"' style='padding:3px 8px' title='Aus Erfassung entfernen'>✕</button></td></tr>";
-    });
-    h+="</tbody>"; $("capTable").innerHTML=h; pv.classList.remove("hidden");
-    $("capTable").querySelectorAll("button[data-crm]").forEach(bt=>bt.addEventListener("click",()=>{ CANDIDATES.splice(+bt.dataset.crm,1); refreshCapture(); }));
-  } else { pv.classList.add("hidden"); }
 }
 
 /* Alles aus der Erfassung entfernen (Kandidaten + Formularfelder + Datei-Liste) */
@@ -640,8 +620,7 @@ function clearCapture(){
   const fl=$("fileList"); if(fl) fl.innerHTML="";
   const pi=$("pdfInput"); if(pi) pi.value=""; const xi=$("xlsxInput"); if(xi) xi.value="";
   $("matchCard").classList.add("hidden");
-  $("commitCard").classList.add("hidden");
-  const rw=$("resultWrap"); if(rw) rw.classList.add("hidden");
+  updateCommitUI();
   refreshCapture();
   toast("Erfassung geleert.");
 }
@@ -792,7 +771,7 @@ function runMatch(){
   }
   renderSummary(); renderMatched(); renderReview(); renderNewTable(); renderSkipped();
   $("matchCard").classList.remove("hidden");
-  $("dupDetails").open = (NEWROWS.length===0 && SKIPPED.length>0);
+  $("dupDetails").open = (openNewRows().length===0 && SKIPPED.length>0);
   updateCommitUI();
   $("matchCard").scrollIntoView({behavior:"smooth"});
 }
@@ -998,148 +977,191 @@ async function reviewUpdateStamm(i,j,field){
     toast("Stamm-"+label+" aktualisiert: "+h.mv_code);
   }catch(e){ toast("Update fehlgeschlagen: "+(e.message||e), true); }
 }
+/* ===== Neue Artikel aus Rechnung/Excel: Liste mit „Anlegen" / „Bearbeiten" je Zeile (kein Extra-Schritt) ===== */
+function openNewRows(){ return NEWROWS.filter(r=>!r.created); }
 function updateCommitUI(){
-  $("commitCard").classList.toggle("hidden", NEWROWS.length===0);
-  $("commitLabel").textContent = NEWROWS.length+" neue Artikel übernehmen";
-  // Knopf bei jedem neuen Abgleich wieder aktivieren (war nach einem vorherigen Anlegen deaktiviert)
-  $("commitBtn").disabled = (NEWROWS.length===0);
-  $("commitInfo").textContent = "";
+  const n=openNewRows().length, b=$("bulkCreateBtn"); if(!b) return;
+  b.classList.toggle("hidden", n<2);
+  b.disabled=false;
+  b.textContent="✓ Alle "+n+" anlegen";
 }
-function removeNew(i){ NEWROWS.splice(i,1); renderSummary(); renderNewTable(); updateCommitUI(); }
+function removeNew(i){ NEWROWS.splice(i,1); renderSummary(); renderNewTable(); updateCommitUI(); checkEingangComplete(); }
 function renderSummary(){
+  const done=NEWROWS.length-openNewRows().length;
   $("summary").innerHTML =
-    '<div class="stat"><b style="color:#4ade80">'+NEWROWS.length+'</b><span class="small muted">neu</span></div>'+
+    '<div class="stat"><b style="color:#4ade80">'+openNewRows().length+'</b><span class="small muted">neu</span></div>'+
+    (done?'<div class="stat"><b style="color:#4ade80">'+done+'</b><span class="small muted">angelegt</span></div>':'')+
     (REVIEW.length?'<div class="stat"><b style="color:var(--warn)">'+REVIEW.length+'</b><span class="small muted">🔎 prüfen</span></div>':'')+
     (MATCHED.length?'<div class="stat"><b style="color:#4ade80">'+MATCHED.length+'</b><span class="small muted">schon im Stamm</span></div>':'')+
     '<div class="stat"><b style="color:#fbbf24">'+SKIPPED.length+'</b><span class="small muted">übersprungen</span></div>'+
     '<div class="stat"><b>'+CANDIDATES.length+'</b><span class="small muted">erfasst gesamt</span></div>';
 }
-const COLS = [
-  ["bezeichnung","Bezeichnung","w-lg"],["alias","Interne Bez.",""],["lieferant","Lieferant",""],
-  ["art_nr_lieferant","Art.nr.Lief.","w-sm"],["art_nr_hersteller","Art.nr.Herst./EAN","w-sm"],
-  ["hersteller","Hersteller",""],["warengruppe","Warengruppe *",""],
-  ["lagerort","Lagerort *",""],["lagerplatz","Lagerplatz",""],
-  ["mass","Maß","w-sm"],["farbe","Farbe","w-sm"],["einheit","Einheit","w-sm"],["vpe_menge","VPE-Größe","w-sm"],
-  ["ek_exkl","EK","w-sm"],["vk_inkl","VK","w-sm"],
-  ["bestellweg","Bestellweg",""],["bestell_mail","Bestell-Mail",""],["produktlink","Produktlink","w-lg"]
+/* Felder der aufgeklappten Zeile (alle Artikel-Felder, untereinander statt nach rechts scrollen) */
+const NEW_FIELDS = [
+  ["bezeichnung","Bezeichnung","text","full"],
+  ["alias","Interne Bezeichnung / Suchbegriffe","text","full"],
+  ["lieferant","Lieferant","list"], ["art_nr_lieferant","Art.nr. Lieferant","text"],
+  ["hersteller","Hersteller","list"], ["art_nr_hersteller","Art.nr. Hersteller / EAN","text"],
+  ["warengruppe","Warengruppe *","list"], ["lagerort","Lagerort *","list"], ["lagerplatz","Lagerplatz","list"],
+  ["mass","Maß","text"], ["farbe","Farbe","text"],
+  ["einheit","Einheit","list"], ["vpe_menge","VPE-Größe","num"],
+  ["ek_exkl","EK (exkl., pro Einheit)","num"], ["vk_inkl","VK (inkl.)","num"],
+  ["bestellweg","Bestellweg","text"], ["bestell_mail","Bestell-Mail","text"],
+  ["etikett_typ","Etikett-Typ","etikett"],
+  ["produktlink","Produktlink","text","full"]
 ];
+function fmtNumInput(v){ return (typeof v==="number") ? String(Math.round(v*10000)/10000).replace(".",",") : (v==null?"":String(v)); }
+function nrHeadHtml(r){
+  const ek=parseNum(r.ek_exkl);
+  const facts=[
+    r.lieferant, r.art_nr_lieferant?("Art.nr "+r.art_nr_lieferant):"",
+    r.hersteller, r.art_nr_hersteller?("Herst./EAN "+r.art_nr_hersteller):"",
+    [r.mass,r.farbe].filter(Boolean).join(" · "),
+    ek!=null?("EK "+fmtEk(ek)+(r.einheit?" / "+r.einheit:"")):""
+  ].filter(Boolean).map(esc).join(" &nbsp;·&nbsp; ");
+  const place=[r.warengruppe, [r.lagerort,r.lagerplatz].filter(Boolean).join(" / ")].filter(Boolean).map(esc).join(" · ");
+  const miss=[!r.warengruppe?"Warengruppe":"", !r.lagerort?"Lagerort":""].filter(Boolean);
+  const clash=(r.nameClash||[]).length ? " <span style='color:var(--warn);cursor:help' title='Gleiche Bezeichnung existiert bereits im Stamm (andere Art.nr)'>ℹ</span>" : "";
+  return "<div style='font-weight:600'>"+esc(r.bezeichnung||"(ohne Bezeichnung)")+clash+"</div>"
+    +"<div class='small muted'>"+(facts||"—")+"</div>"
+    +"<div class='small'>"+(place?"📍 "+place:"")
+    +(miss.length?(place?" &nbsp;·&nbsp; ":"")+"<span style='color:var(--warn)'>fehlt: "+miss.join(", ")+"</span>":"")+"</div>";
+}
+function nrFieldsHtml(r, i){
+  return NEW_FIELDS.map(([col,label,type,full])=>{
+    const v=r[col]==null?"":r[col];
+    const attrs="data-i='"+i+"' data-f='"+col+"'";
+    let inner;
+    if(type==="list") inner=listSelectHtml(col, v, attrs);
+    else if(type==="etikett") inner="<select "+attrs+">"+["","Regal","Artikel","kein"].map(o=>"<option "+((r.etikett_typ||"")===o?"selected":"")+" value='"+o+"'>"+(o||"—")+"</option>").join("")+"</select>";
+    else inner="<input type='text' "+attrs+(type==="num"?" data-num='1'":"")+" value=\""+esc(type==="num"?fmtNumInput(v):v)+"\">";
+    return "<div"+(full?" style='grid-column:1/-1'":"")+"><label>"+label+"</label>"+inner+"</div>";
+  }).join("");
+}
 function renderNewTable(){
-  const t=$("newTable");
+  const box=$("newList"); if(!box) return;
   fillBulkSelects();
-  if(!NEWROWS.length){ t.innerHTML="<tbody><tr><td style='padding:16px;color:var(--muted)'>Keine neuen Artikel – alle erfassten sind bereits im Stamm. Details in der Liste der uebersprungenen Artikel unten.</td></tr></tbody>"; return; }
-  let html="<thead><tr><th></th><th>#</th>";
-  for(const [,label] of COLS) html+="<th>"+label+"</th>";
-  html+="<th>Etikett-Typ</th></tr></thead><tbody>";
-  NEWROWS.forEach((r,i)=>{
-    const clash = r.nameClash||[];
-    const hasClash = clash.length>0;
-    const iIcon = hasClash ? " <span style='color:var(--warn);cursor:help' title='Gleiche Bezeichnung existiert bereits im Stamm (andere Art.nr)'>ℹ</span>" : "";
-    html+="<tr"+(hasClash?" style=\"background:rgba(245,158,11,.10)\"":"")+"><td><button class='btn ghost' data-rm='"+i+"' title='Zeile entfernen' style='padding:4px 9px'>✕</button></td><td class='muted'>"+(i+1)+iIcon+"</td>";
-    for(const [field,,w] of COLS){
-      const val = r[field]==null?"":r[field];
-      if(field==="warengruppe"||field==="lagerort"||field==="lagerplatz"){
-        html+="<td>"+listSelectHtml(field, val, "data-i='"+i+"' data-f='"+field+"' class='"+(w||"")+"'")+"</td>";
-      } else {
-        html+="<td><input class='"+(w||"")+"' data-i='"+i+"' data-f='"+field+"' value=\""+String(val).replace(/"/g,"&quot;")+"\"></td>";
+  if(!NEWROWS.length){ box.innerHTML="<div class='small muted' style='padding:6px 2px'>Keine neuen Artikel – alle erfassten sind bereits im Stamm (Details unten bei „Übersprungene“).</div>"; return; }
+  box.innerHTML = NEWROWS.map((r,i)=>{
+    if(r.created){
+      return "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px solid var(--ok);border-radius:8px;padding:8px 10px;background:rgba(34,197,94,.10)'>"
+        +"<span style='color:var(--ok);font-weight:700'>✓ angelegt</span><b style='color:var(--accent)'>"+esc(r.created.mv_code||"")+"</b>"
+        +"<span style='flex:1 1 200px;min-width:0'>"+esc(r.created.bezeichnung||r.bezeichnung||"")+"</span>"
+        +"<button class='btn ghost' data-nrfix='"+r.created.mv_nr+"' style='padding:4px 10px'>✎ ansehen / ändern</button></div>";
+    }
+    const clash=r.nameClash||[], hasClash=clash.length>0;
+    let h="<div style='border:1px solid "+(r._open?"var(--accent)":"var(--line)")+";border-radius:8px;padding:8px 10px"+(hasClash?";background:rgba(245,158,11,.08)":"")+"'>"
+      +"<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center'>"
+      +"<div class='muted' style='min-width:20px'>"+(i+1)+"</div>"
+      +"<div id='nrhead"+i+"' data-nrtoggle='"+i+"' style='flex:1 1 260px;min-width:0;cursor:pointer' title='Anklicken: alle Felder anzeigen und bearbeiten'>"+nrHeadHtml(r)+"</div>"
+      +"<div style='display:flex;gap:6px;flex-shrink:0'>"
+      +"<button class='btn ok' data-nrcreate='"+i+"' type='button' style='padding:5px 12px'"+(r._busy?" disabled":"")+">"+(r._busy?"<span class='spin'></span> lege an…":"✓ Anlegen")+"</button>"
+      +"<button class='btn ghost' data-nrtoggle='"+i+"' type='button' style='padding:5px 12px'>"+(r._open?"▲ Zuklappen":"✎ Bearbeiten")+"</button>"
+      +"<button class='btn ghost' data-rm='"+i+"' type='button' style='padding:5px 9px' title='Nicht anlegen – aus der Liste entfernen'>✕</button>"
+      +"</div></div>";
+    if(r._open){
+      let clashHtml="";
+      if(hasClash){
+        const chips=clash.map(x=>"<b>"+esc(x.mv_code)+"</b> <span class='muted'>Art.nr "+esc(x.art||"—")+"</span> <button class='btn ghost' data-fixmv='"+x.mv_nr+"' type='button' style='padding:2px 8px'>✎ korrigieren</button>").join(" &nbsp;·&nbsp; ");
+        clashHtml="<div class='hint' style='margin-bottom:10px'><span style='color:var(--warn)'>ℹ Gleiche Bezeichnung im Stamm, aber andere Art.nr:</span> "+chips
+          +"<div class='small muted' style='margin-top:3px'>Da die Lieferanten-Art.nr maßgeblich ist, wird dies als <b>eigener</b> Artikel angelegt. Prüfe, ob der Stamm-Artikel evtl. falsch benannt ist.</div></div>";
       }
+      h+="<div style='margin-top:10px;border-top:1px dashed var(--line);padding-top:10px'>"+clashHtml
+        +"<div class='acGrid'>"+nrFieldsHtml(r,i)+"</div>"
+        +"<div class='row' style='margin-top:10px'>"
+        +"<button class='btn ok' data-nrcreate='"+i+"' type='button'"+(r._busy?" disabled":"")+">✓ Artikel anlegen</button>"
+        +"<button class='btn ghost' data-nrtoggle='"+i+"' type='button'>▲ Zuklappen</button>"
+        +"<span class='small muted'>Die MV-Nummer wird beim Anlegen automatisch vergeben.</span></div></div>";
     }
-    html+="<td><select data-i='"+i+"' data-f='etikett_typ'>"+
-      ["","Regal","Artikel","kein"].map(o=>"<option "+(r.etikett_typ===o?"selected":"")+" value='"+o+"'>"+(o||"—")+"</option>").join("")+
-      "</select></td></tr>";
-    if(hasClash){
-      const chips = clash.map(x=>"<b>"+esc(x.mv_code)+"</b> <span class='muted'>Art.nr "+esc(x.art||"—")+"</span> <button class='btn ghost' data-fixmv='"+x.mv_nr+"' style='padding:2px 8px'>✎ korrigieren</button>").join(" &nbsp;·&nbsp; ");
-      html+="<tr><td></td><td></td><td colspan='"+(COLS.length+1)+"' style='background:rgba(245,158,11,.08);white-space:normal'>"+
-        "<span style='color:var(--warn)'>ℹ Gleiche Bezeichnung im Stamm, aber andere Art.nr:</span> "+chips+
-        "<div class='small muted' style='margin-top:3px'>Da die Lieferanten-Art.nr maßgeblich ist, wird dies als <b>eigener</b> Artikel angelegt. Prüfe, ob der Stamm-Artikel oben evtl. falsch benannt ist.</div>"+
-      "</td></tr>";
-    }
-  });
-  html+="</tbody>"; t.innerHTML=html;
-  t.querySelectorAll("button[data-fixmv]").forEach(b=>b.addEventListener("click",()=>openStammFix(+b.dataset.fixmv)));
-  t.querySelectorAll("input,select:not([data-listkat])").forEach(el=>{
-    el.addEventListener("change", ()=>{ const i=+el.dataset.i, f=el.dataset.f; let v=el.value;
-      if(f==="ek_exkl"||f==="vk_inkl"||f==="vpe_menge") v=parseNum(v);
-      NEWROWS[i][f]=v; });
-  });
-  t.querySelectorAll("button[data-rm]").forEach(b=>{ b.addEventListener("click", ()=> removeNew(+b.dataset.rm)); });
+    return h+"</div>";
+  }).join("");
+  const refreshHead=i=>{ const el=$("nrhead"+i); if(el && NEWROWS[i]) el.innerHTML=nrHeadHtml(NEWROWS[i]); };
+  box.querySelectorAll("[data-nrtoggle]").forEach(el=>el.addEventListener("click",()=>{
+    const r=NEWROWS[+el.dataset.nrtoggle]; if(!r) return; r._open=!r._open; renderNewTable(); }));
+  box.querySelectorAll("button[data-nrcreate]").forEach(b=>b.addEventListener("click",()=>createNewRow(+b.dataset.nrcreate)));
+  box.querySelectorAll("button[data-rm]").forEach(b=>b.addEventListener("click",()=>removeNew(+b.dataset.rm)));
+  box.querySelectorAll("button[data-nrfix],button[data-fixmv]").forEach(b=>b.addEventListener("click",()=>openStammFix(+(b.dataset.nrfix||b.dataset.fixmv))));
+  box.querySelectorAll("input[data-i]").forEach(el=>el.addEventListener("change",()=>{
+    const i=+el.dataset.i, f=el.dataset.f; if(!NEWROWS[i]) return;
+    NEWROWS[i][f] = el.dataset.num ? parseNum(el.value) : el.value;
+    if(f==="bezeichnung"||f==="art_nr_lieferant") NEWROWS[i].nameClash=computeNameClash(NEWROWS[i].bezeichnung, NEWROWS[i].art_nr_lieferant);
+    refreshHead(i);
+  }));
+  box.querySelectorAll("select[data-i]").forEach(el=>el.addEventListener("change",()=>{
+    const i=+el.dataset.i;
+    if(el.dataset.listkat==null){ if(NEWROWS[i]) NEWROWS[i][el.dataset.f]=el.value; refreshHead(i); }
+    else setTimeout(()=>refreshHead(i), 0);   // Listen-Dropdowns zieht onListSelectChange ins Modell
+  }));
 }
 function renderSkipped(){
   $("dupList").innerHTML = SKIPPED.length
     ? SKIPPED.map(s=>'<div>• <span class="pill dup">'+s.grund+'</span> '+String(s.c.bezeichnung).replace(/</g,"&lt;")+' <span class="muted">('+String(s.c.lieferant||"")+" / "+String(s.c.art_nr_lieferant||"")+')</span></div>').join("")
     : '<span class="muted">keine</span>';
 }
-$("bulkWgBtn").addEventListener("click",()=>{ const v=$("bulkWg").value.trim(); NEWROWS.forEach(r=>r.warengruppe=v); renderNewTable(); });
-$("bulkLoBtn").addEventListener("click",()=>{ const v=$("bulkLo").value.trim(); NEWROWS.forEach(r=>r.lagerort=v); renderNewTable(); });
+$("bulkWgBtn").addEventListener("click",()=>{ const v=$("bulkWg").value.trim(); openNewRows().forEach(r=>r.warengruppe=v); renderNewTable(); });
+$("bulkLoBtn").addEventListener("click",()=>{ const v=$("bulkLo").value.trim(); openNewRows().forEach(r=>r.lagerort=v); renderNewTable(); });
 
-/* ---------- Übernehmen ---------- */
-$("commitBtn").addEventListener("click", async ()=>{
-  if(!NEWROWS.length) return;
-  const missing = NEWROWS.filter(r=>!r.warengruppe || !r.lagerort).length;
-  if(missing){ if(!confirm(missing+" Artikel haben keine Warengruppe/Lagerort. Trotzdem übernehmen?")) return; }
-  $("commitBtn").disabled=true; $("commitInfo").innerHTML='<span class="spin"></span> übernehme…';
-  const payload = NEWROWS.map(r=>{
-    const o={};
-    const put=(k,v)=>{ if(v!==""&&v!=null) o[k]=v; };
-    put("bezeichnung",r.bezeichnung); put("alias",r.alias); put("lieferant",r.lieferant);
-    put("art_nr_lieferant",r.art_nr_lieferant); put("art_nr_hersteller",r.art_nr_hersteller);
-    put("hersteller",r.hersteller); put("warengruppe",r.warengruppe);
-    put("lagerort",r.lagerort); put("lagerplatz",r.lagerplatz);
-    put("mass",r.mass); put("farbe",r.farbe); put("einheit",r.einheit); o.vpe_menge=parseNum(r.vpe_menge)||1;
-    if(r.ek_exkl!=null) o.ek_exkl=r.ek_exkl; if(r.vk_inkl!=null) o.vk_inkl=r.vk_inkl;
-    put("bestellweg",r.bestellweg); put("bestell_mail",r.bestell_mail); put("produktlink",r.produktlink);
-    put("etikett_typ",r.etikett_typ);
-    o.etikettiert=false;
-    return o;
-  });
-  try{
-    let inserted=[];
-    for(let i=0;i<payload.length;i+=400){
-      const chunk=payload.slice(i,i+400);
-      const { data, error } = await db.from("artikel").insert(chunk).select("mv_code,bezeichnung,lieferant,art_nr_lieferant");
-      if(error) throw error;
-      inserted=inserted.concat(data||[]);
-    }
-    inserted.sort((a,b)=>(a.mv_code>b.mv_code?1:-1));
-    showResult(inserted);
-    toast(inserted.length+" Artikel angelegt – MV-Nummern vergeben ✓");
-    // neue Lieferanten/Hersteller/Einheiten in die Stammdaten-Listen übernehmen (z. B. aus der Rechnungsauslese)
-    try{
-      let added=false;
-      for(const k of ["lieferant","hersteller","einheit"]){
-        const vals=[...new Set(NEWROWS.map(r=>clean(r[k])).filter(Boolean))];
-        for(const v of vals){ if(!(LISTEN[k]||[]).some(x=>x.wert===v)){ if(await listAddValue(k,v,true)) added=true; } }
-      }
-      if(added){ ["lieferant","hersteller","einheit"].forEach(refreshListSelects); fillManualSelects(); }
-    }catch(e){}
-    await loadStamm(); // Stamm aktualisieren (nächste Nummer etc.)
-    NEWROWS=[]; renderSummary(); renderNewTable(); updateCommitUI(); // angelegte Zeilen aus der Anlege-Tabelle entfernen
-    checkEingangComplete(); // 3a: aus einer Rechnung heraus angelegt -> zurück zur Liste, wenn nichts mehr offen
-  }catch(e){
-    $("commitInfo").textContent="";
-    const m=(e.message||String(e));
-    if(/policy|permission|row-level|rls/i.test(m)){ toast("Rechte-Fehler beim Einfügen (INSERT-Policy). Bitte melden.", true); }
-    else toast("Übernahme fehlgeschlagen: "+m, true);
-    $("commitBtn").disabled=false;
-  }
-});
-function showResult(rows){
-  $("commitInfo").textContent="";
-  $("commitBtn").disabled=true;
-  $("resultWrap").classList.remove("hidden");
-  $("resultSummary").innerHTML='<div class="stat"><b style="color:#4ade80">'+rows.length+'</b><span class="small muted">angelegt</span></div>'+
-    (rows.length?'<div class="stat"><b>'+rows[0].mv_code+'</b><span class="small muted">erste</span></div><div class="stat"><b>'+rows[rows.length-1].mv_code+'</b><span class="small muted">letzte</span></div>':'');
-  let html="<thead><tr><th>MV-Code</th><th>Bezeichnung</th><th>Lieferant</th><th>Art.nr.Lief.</th></tr></thead><tbody>";
-  html+=rows.map(r=>"<tr><td><b>"+r.mv_code+"</b></td><td>"+String(r.bezeichnung||"").replace(/</g,"&lt;")+"</td><td>"+String(r.lieferant||"")+"</td><td>"+String(r.art_nr_lieferant||"")+"</td></tr>").join("");
-  html+="</tbody>"; $("resultTable").innerHTML=html;
-  window._lastResult=rows;
-  $("commitLabel").textContent="Übernommen ✓";
+/* ---------- Anlegen (einzeln oder alle) ---------- */
+function newRowPayload(r){
+  const o={};
+  const put=(k,v)=>{ if(typeof v==="string") v=clean(v); if(v!==""&&v!=null) o[k]=v; };
+  put("bezeichnung",r.bezeichnung); put("alias",r.alias); put("lieferant",r.lieferant);
+  put("art_nr_lieferant",r.art_nr_lieferant); put("art_nr_hersteller",r.art_nr_hersteller);
+  put("hersteller",r.hersteller); put("warengruppe",r.warengruppe);
+  put("lagerort",r.lagerort); put("lagerplatz",r.lagerplatz);
+  put("mass",r.mass); put("farbe",r.farbe);
+  o.einheit=canonEinheit(r.einheit)||"Stück";
+  o.vpe_menge=parseNum(r.vpe_menge)||1;
+  const ek=parseNum(r.ek_exkl), vk=parseNum(r.vk_inkl);
+  if(ek!=null) o.ek_exkl=ek; if(vk!=null) o.vk_inkl=vk;
+  put("bestellweg",r.bestellweg); put("bestell_mail",r.bestell_mail); put("produktlink",r.produktlink);
+  put("etikett_typ",r.etikett_typ);
+  o.etikettiert=false;
+  return o;
 }
-$("exportBtn").addEventListener("click", ()=>{
-  const rows=window._lastResult||[]; if(!rows.length) return;
-  let csv="﻿mv_code;bezeichnung;lieferant;art_nr_lieferant\n";
-  csv+=rows.map(r=>[r.mv_code,r.bezeichnung,r.lieferant,r.art_nr_lieferant].map(v=>{ const s=String(v==null?"":v); return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }).join(";")).join("\n");
-  const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="Neue_Artikel_MV.csv"; a.click();
+/* Eine Zeile anlegen. bulk=true: keine Einzel-Rückfragen, kein Neu-Laden (macht der Aufrufer). */
+async function createNewRow(i, bulk){
+  const r=NEWROWS[i]; if(!r || r.created || r._busy) return false;
+  if(!clean(r.bezeichnung)){ toast("Bezeichnung fehlt – bitte über ✎ Bearbeiten ergänzen.", true); return false; }
+  if(!bulk && (!r.warengruppe || !r.lagerort) && !confirm("„"+r.bezeichnung+"“\nWarengruppe und/oder Lagerort fehlen. Trotzdem anlegen?")) return false;
+  const o=newRowPayload(r);
+  r._busy=true; if(!bulk) renderNewTable();
+  try{
+    const { data, error } = await db.from("artikel").insert(o).select("*").single();
+    if(error) throw error;
+    r.created=data; r._open=false;
+    STAMM.rows.push(data);
+    for(const k of ["lieferant","hersteller","einheit"]){ if(o[k] && !(LISTEN[k]||[]).some(x=>x.wert===o[k])){ try{ await listAddValue(k,o[k],true); }catch(e){} } }
+  }catch(e){
+    r._busy=false;
+    const m=e.message||String(e);
+    toast(/policy|permission|row-level|rls/i.test(m)?"Rechte-Fehler beim Anlegen (INSERT-Policy). Bitte melden.":"Anlegen fehlgeschlagen: "+m, true);
+    if(!bulk) renderNewTable();
+    return false;
+  }
+  r._busy=false;
+  if(!bulk){
+    renderSummary(); renderNewTable(); updateCommitUI();
+    toast(r.created.mv_code+" angelegt ✓");
+    ["lieferant","hersteller","einheit"].forEach(refreshListSelects); fillManualSelects();
+    loadStamm().catch(()=>{});   // Indizes für den Abgleich auffrischen
+    checkEingangComplete();      // aus einer Rechnung heraus: zurück zur Liste, wenn nichts mehr offen
+  }
+  return true;
+}
+$("bulkCreateBtn").addEventListener("click", async ()=>{
+  const open=NEWROWS.map((r,i)=>({r,i})).filter(x=>!x.r.created);
+  if(!open.length) return;
+  const missing=open.filter(x=>!x.r.warengruppe || !x.r.lagerort).length;
+  if(!confirm(open.length+" neue Artikel anlegen?"+(missing?"\n\nAchtung: "+missing+" davon ohne Warengruppe/Lagerort.":""))) return;
+  const b=$("bulkCreateBtn"); b.disabled=true;
+  let ok=0;
+  for(const x of open){ b.innerHTML='<span class="spin"></span> lege an… '+(ok+1)+'/'+open.length; if(await createNewRow(x.i, true)) ok++; renderNewTable(); }
+  renderSummary(); renderNewTable(); updateCommitUI();
+  ["lieferant","hersteller","einheit"].forEach(refreshListSelects); fillManualSelects();
+  toast(ok+" Artikel angelegt – MV-Nummern vergeben ✓", ok<open.length);
+  await loadStamm();
+  checkEingangComplete();
 });
 
 /* ---------- Ansichts-Umschaltung (Eingang / Anlegen / Bearbeiten) ---------- */
@@ -1451,7 +1473,6 @@ function openEingang(id){
   EINGANG_CURRENT = id;
   HIDE_OK_MATCHED = true;
   $("eingangBarName").textContent = (row.sender||"")+" · "+(row.datei_name||"");
-  const rw=$("resultWrap"); if(rw) rw.classList.add("hidden");   // altes Ergebnis der vorigen Rechnung ausblenden
   setMode("anlegen");
   refreshCapture();
   runMatch();
@@ -1469,7 +1490,7 @@ async function markEingang(id, status){
 /* 3a: Gibt es in der offenen Rechnung noch etwas zu pflegen? (EK-Abw. / Prüfen / neue Artikel) */
 function eingangHasPending(){
   const matchedPending = MATCHED.some(m => m.ekStatus==="diff" || m.ekStatus==="missing" || m.bezDiff || m.archived);
-  return matchedPending || REVIEW.length>0 || NEWROWS.length>0;
+  return matchedPending || REVIEW.length>0 || openNewRows().length>0;
 }
 /* 3a: Wenn nach einer Aktion nichts mehr offen ist -> Rechnung automatisch erledigen + zurück zur Liste */
 function checkEingangComplete(){
