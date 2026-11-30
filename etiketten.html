@@ -30,6 +30,10 @@
   .pvRow .k{color:var(--muted);flex:0 0 118px}
   .pvRow .v{color:var(--text);word-break:break-word;flex:1}
   .pvEmpty{color:var(--muted);font-size:12.5px}
+  .pvFoot{position:sticky;bottom:0;background:var(--panel2);border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+  .pvFoot .info{flex:1;font-size:12px;color:var(--muted)}
+  .pvEdit label{display:block;color:var(--muted);font-size:11.5px;margin:8px 0 3px}
+  .pvEdit input{padding:6px 8px;font-size:12.5px}
   body.pv-open main{margin-left:auto;margin-right:360px}
   @media(max-width:900px){ #previewPane{width:100%;top:0;z-index:40} body.pv-open main{margin-right:auto} }
   .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
@@ -140,6 +144,7 @@
 <aside id="previewPane" class="hidden no-print">
   <div class="pvHead"><b>🔍 Artikel-Vorschau</b><button type="button" id="pvClose">✕ schließen</button></div>
   <div class="pvBody" id="pvBody"></div>
+  <div class="pvFoot" id="pvFoot"></div>
 </aside>
 
 <script>
@@ -205,13 +210,91 @@ function searchArticles(q){
 /* ---------- Artikel-Vorschau (rechtes Panel) ---------- */
 const PV_FIELDS=[["Bezeichnung","bezeichnung"],["Interne Bez./Suchbegriffe","alias"],["Größe/Maß","mass"],["Farbe","farbe"],["Lieferant","lieferant"],["Hersteller","hersteller"],["Art.nr Lieferant","art_nr_lieferant"],["Art.nr Hersteller/EAN","art_nr_hersteller"],["Warengruppe","warengruppe"],["Lagerort","lagerort"],["Lagerplatz","lagerplatz"],["Einheit","einheit"],["VPE-Größe","vpe_menge"],["EK (exkl.)","ek_exkl"],["VK (inkl.)","vk_inkl"],["Gewicht (kg)","gewicht_kg"],["Bestellweg","bestellweg"],["Bestell-Mail","bestell_mail"],["Produktlink","produktlink"]];
 function pvVal(key,v){ if(key==="produktlink") return `<a href="${esc(v)}" target="_blank" style="color:var(--accent);word-break:break-all">${esc(v)}</a>`; return esc(v); }
-function showPreview(mvCode){
+let PV_CODE=null;
+function showPreview(mvCode, msgHtml){
   const a = ALLART.find(x=>x.mv_code===mvCode) || LIST.find(x=>x.mv_code===mvCode);
   if(!a){ toast("Keine Daten gefunden – bitte Suche neu laden.",true); return; }
+  PV_CODE=mvCode;
   const rows = PV_FIELDS.map(([label,key])=>{ const v=a[key]; if(v==null||v==="") return ""; return `<div class="pvRow"><span class="k">${esc(label)}</span><span class="v">${pvVal(key,v)}</span></div>`; }).filter(Boolean).join("");
   $("pvBody").innerHTML = `<div class="pvTitle">${esc(a.mv_code||"")}</div>` + (rows || `<div class="pvEmpty">Keine weiteren Daten.</div>`);
+  $("pvFoot").innerHTML = `<span class="info">${msgHtml||""}</span><button class="btn" id="pvEditBtn" type="button" title="Artikel direkt im Artikelstamm bearbeiten">✎ Bearbeiten</button>`;
+  $("pvEditBtn").addEventListener("click", ()=>startEdit(mvCode));
   $("previewPane").classList.remove("hidden");
   document.body.classList.add("pv-open");
+}
+
+/* ---------- Artikel in der Vorschau bearbeiten -> speichert direkt im Artikelstamm ---------- */
+const PV_LISTKAT={lieferant:1,hersteller:1,einheit:1,warengruppe:1,lagerort:1,lagerplatz:1};
+const PV_NUM={vpe_menge:1,ek_exkl:1,vk_inkl:1,gewicht_kg:1};
+const EINHEIT_CANON={"lfm":"m","laufmeter":"m","stk":"Stück","st":"Stück","stck":"Stück","stück":"Stück","stueck":"Stück","pcs":"Stück","pc":"Stück","pack":"Packung","packung":"Packung"};
+function canonEinheit(v){ const s=String(v||"").trim(); if(!s) return s; return EINHEIT_CANON[s.toLowerCase().replace(/\./g,"")]||s; }
+function parseNum(v){ if(v==null) return null; let s=String(v).trim(); if(s==="") return null;
+  s=s.replace(/[^\d.,-]/g,""); if(s==="") return null;
+  if(/,\d+$/.test(s)&&/\./.test(s)) s=s.replace(/\./g,"").replace(",","."); else s=s.replace(",",".");
+  const n=parseFloat(s); return isNaN(n)?null:n; }
+function numOut(v){ return (v==null||v==="")?"":String(v).replace(".",","); }
+let LISTEN=null, LISTMAX={};   // Dropdown-Vorschläge aus stammdaten_liste (+ höchste Sortierung je Kategorie)
+async function loadListen(){
+  if(LISTEN) return LISTEN;
+  LISTEN={};
+  try{
+    const { data } = await db.from("stammdaten_liste").select("kategorie,wert,sortierung").order("wert",{ascending:true});
+    (data||[]).forEach(r=>{ (LISTEN[r.kategorie]=LISTEN[r.kategorie]||[]).push(r.wert); LISTMAX[r.kategorie]=Math.max(LISTMAX[r.kategorie]||0, r.sortierung||0); });
+  }catch(e){}
+  return LISTEN;
+}
+async function startEdit(mvCode){
+  let a = ALLART.find(x=>x.mv_code===mvCode);
+  if(!a){   // z. B. archiviert oder Cache noch nicht geladen -> vollständigen Datensatz holen
+    const { data } = await db.from("artikel").select("*").eq("mv_code",mvCode).limit(1);
+    a = data && data[0];
+  }
+  if(!a){ toast("Artikel nicht im Stamm gefunden.",true); return; }
+  const L = await loadListen();
+  const lists = Object.keys(PV_LISTKAT).map(k=>`<datalist id="dl_${k}">${(L[k]||[]).map(w=>`<option value="${esc(w)}">`).join("")}</datalist>`).join("");
+  const fields = PV_FIELDS.map(([label,key])=>{
+    const v = PV_NUM[key] ? numOut(a[key]) : (a[key]==null?"":a[key]);
+    return `<label for="pe_${key}">${esc(label)}</label><input type="text" id="pe_${key}" value="${esc(v)}"${PV_LISTKAT[key]?` list="dl_${key}"`:""}>`;
+  }).join("");
+  $("pvBody").innerHTML = `<div class="pvTitle">${esc(a.mv_code)} <span class="muted small" style="font-weight:500">bearbeiten</span></div><div class="pvEdit">${fields}</div>${lists}`;
+  $("pvFoot").innerHTML = `<span class="info" id="pvInfo">Änderungen gehen direkt in den Artikelstamm.</span><button class="btn ghost" id="pvCancel" type="button">Abbrechen</button><button class="btn ok" id="pvSave" type="button">✓ Speichern</button>`;
+  $("pvCancel").addEventListener("click", ()=>showPreview(mvCode));
+  $("pvSave").addEventListener("click", ()=>saveEdit(a));
+  const f=$("pe_bezeichnung"); if(f) f.focus();
+}
+async function saveEdit(a){
+  const payload={};
+  PV_FIELDS.forEach(([,key])=>{ const el=$("pe_"+key); if(!el) return;
+    if(PV_NUM[key]) payload[key]=parseNum(el.value);
+    else { const v=el.value.replace(/\s+/g," ").trim(); payload[key]= v===""?null:v; } });
+  if(payload.einheit) payload.einheit=canonEinheit(payload.einheit);
+  if(!payload.bezeichnung){ toast("Bezeichnung darf nicht leer sein.",true); return; }
+  // nur wirklich geänderte Felder speichern
+  const same=(x,y)=>{ const ex=(x==null||x===""), ey=(y==null||y===""); return (ex||ey) ? (ex&&ey) : String(x)===String(y); };
+  Object.keys(payload).forEach(k=>{ if(same(a[k], payload[k])) delete payload[k]; });
+  if(!Object.keys(payload).length){ showPreview(a.mv_code, "Keine Änderungen."); return; }
+  $("pvSave").disabled=true; $("pvInfo").textContent="speichere…";
+  try{
+    const { error } = await db.from("artikel").update(payload).eq("mv_code", a.mv_code);
+    if(error) throw error;
+  }catch(e){
+    $("pvSave").disabled=false; $("pvInfo").textContent="";
+    toast("Speichern fehlgeschlagen: "+(e.message||e),true); return;
+  }
+  // lokal überall mitziehen: Such-Cache, Druckliste, zentrale Druckliste (Wareneingang)
+  Object.assign(a, payload);
+  const c=ALLART.find(x=>x.mv_code===a.mv_code); if(c && c!==a) Object.assign(c, payload);
+  LIST.forEach(it=>{ if(it.mv_code===a.mv_code){ it.bezeichnung=a.bezeichnung; it.mass=a.mass; it.farbe=a.farbe; it.lagerort=a.lagerort; } });
+  if("bezeichnung" in payload || "mass" in payload || "lagerort" in payload)
+    db.from("druckliste").update({bezeichnung:a.bezeichnung, mass:a.mass, lagerort:a.lagerort}).eq("mv_code",a.mv_code).then(()=>{},()=>{});
+  // neue Werte in die Dropdown-Listen (wie im Artikelmanager)
+  for(const k of Object.keys(PV_LISTKAT)){
+    const v=payload[k]; if(!v || (LISTEN&&LISTEN[k]||[]).includes(v)) continue;
+    try{ const s=(LISTMAX[k]||0)+1; const { error } = await db.from("stammdaten_liste").insert({kategorie:k, wert:v, sortierung:s}); if(!error){ (LISTEN[k]=LISTEN[k]||[]).push(v); LISTMAX[k]=s; } }catch(e){}
+  }
+  render();
+  if($("search").value.trim()) search();
+  showPreview(a.mv_code, '<span style="color:var(--ok);font-weight:600">✓ Gespeichert – Etikett aktualisiert</span>');
 }
 function closePreview(){ $("previewPane").classList.add("hidden"); document.body.classList.remove("pv-open"); }
 $("pvClose").addEventListener("click", closePreview);
@@ -253,7 +336,13 @@ async function loadQueue(){
   render(); toast((data?data.length:0)+" aus Warteschlange geladen (max. 250)");
 }
 
+/* Etikett immer mit dem aktuellen Stand aus dem Artikelstamm (z. B. nachträglich ergänzte Farbe) */
+function fresh(a){
+  const s=ALLART.find(x=>x.mv_code===a.mv_code);
+  return s ? Object.assign({}, a, {bezeichnung:s.bezeichnung, mass:s.mass, farbe:s.farbe, lagerort:s.lagerort}) : a;
+}
 function labelHTML(a,svgId){
+  a=fresh(a);
   const infos=[];
   if(a.mass)  infos.push(esc(a.mass));
   if(a.farbe) infos.push(esc(a.farbe));
@@ -270,7 +359,7 @@ function itemsHTML(){
   if(!LIST.length) return `<div class="muted small">Liste ist leer.</div>`;
   return LIST.map((a,i)=>
     `<div class="qrow" data-prev="${esc(a.mv_code||"")}" title="Für Vorschau anklicken"><b class="qcode">${esc(a.mv_code||"")}</b>`+
-    `<span class="qbez">${esc(a.bezeichnung||"")}</span>`+
+    `<span class="qbez">${esc(fresh(a).bezeichnung||"")}</span>`+
     `<span class="qn">Stück ×<input type="number" min="1" max="199" value="${parseInt(a.menge,10)||1}" data-i="${i}" class="qmenge"></span>`+
     `<button class="btn ghost qx" data-i="${i}" title="Aus der Liste entfernen">✕</button></div>`
   ).join("");
@@ -338,12 +427,13 @@ $("sheet").addEventListener("click",e=>{
 });
 
 ping();
-loadAllArticles();   // Artikel-Cache für die Suche vorladen
+loadAllArticles().then(()=>{ if(LIST.length) render(); });   // Artikel-Cache vorladen; Etiketten mit aktuellem Stamm-Stand zeichnen
 loadDruckliste();
-// Cache aktualisieren, sobald man zur Seite zurückkehrt (z. B. nach dem Archivieren im Artikelstamm)
+// Cache aktualisieren, sobald man zur Seite zurückkehrt (z. B. nach Änderungen im Artikelmanager)
 document.addEventListener("visibilitychange", async ()=>{
   if(document.hidden) return;
   await loadAllArticles();
+  if(LIST.length) render();                 // Druckliste/Etiketten mit frischem Stand neu zeichnen
   if($("search").value.trim()) search();   // falls eine Suche offen ist, mit frischem Stand neu rendern
 });
 </script>
