@@ -6,11 +6,22 @@
 <title>MV-Etiketten · Code 128 Druck</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script>/* Hell/Dunkel-Modus früh setzen (gleiche Einstellung wie im Artikelmanager) */ try{ if(localStorage.getItem("mv_theme")==="light") document.documentElement.setAttribute("data-theme","light"); }catch(e){}</script>
 <style>
   :root{ --bg:#0f172a;--panel:#1e293b;--panel2:#273449;--line:#334155;--line2:#3f4d63;--text:#e2e8f0;--muted:#94a3b8;--accent:#3b82f6;--accent2:#2563eb;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--chip:#0b1220; }
+  :root{ --hdr:#0b1220; --hintTxt:#bcd4ff; }
+  :root[data-theme="light"]{
+    color-scheme:light;
+    --bg:#eef2f7; --panel:#ffffff; --panel2:#e8edf4; --line:#cfd8e3; --line2:#a8b5c6;
+    --text:#0f172a; --muted:#475569; --accent:#1d4ed8; --accent2:#1e40af;
+    --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --chip:#ffffff;
+    --hdr:#ffffff; --hintTxt:#1e3a8a;
+  }
+  :root[data-theme="light"] .card{box-shadow:0 1px 3px rgba(15,23,42,.08)}
+  :root[data-theme="light"] #previewPane{box-shadow:-6px 0 22px rgba(15,23,42,.15)}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px}
-  header{position:sticky;top:0;z-index:20;background:#0b1220;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  header{position:sticky;top:0;z-index:20;background:var(--hdr);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
   .brand{display:flex;align-items:center;gap:10px;font-weight:700}
   .brand .logo{background:var(--accent);color:#fff;border-radius:6px;padding:4px 8px;font-size:12px}
   .brand small{display:block;color:var(--muted);font-weight:500;font-size:11px}
@@ -51,7 +62,7 @@
   .res{margin-top:10px;display:flex;flex-direction:column;gap:5px;max-height:55vh;overflow-y:auto}
   .res .r{display:flex;align-items:center;gap:10px;background:var(--chip);border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:12.5px}
   .res .r .g{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .hint{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.3);border-radius:8px;padding:10px 12px;font-size:12.5px;color:#bcd4ff;margin-top:10px}
+  .hint{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.3);border-radius:8px;padding:10px 12px;font-size:12.5px;color:var(--hintTxt);margin-top:10px}
   code{background:var(--chip);padding:1px 5px;border-radius:4px}
   #items{margin-top:12px;display:flex;flex-direction:column;gap:6px}
   .qrow{display:flex;align-items:center;gap:10px;background:var(--chip);border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:12.5px}
@@ -94,7 +105,7 @@
 <body>
 <header class="no-print">
   <div class="brand"><span class="logo">MV</span><div>MV-Etiketten<small>Code 128 · 62 × 18 mm · Brother QL-820NWBc</small></div></div>
-  <div class="status"><button type="button" onclick="location.replace(location.pathname+'?r='+Date.now())" title="App neu laden (Cache umgehen)" style="background:transparent;border:1px solid #3f4d63;color:#94a3b8;border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;margin-right:8px">🔄 Neu laden</button><a href="index.html" class="btn ghost" style="text-decoration:none;padding:5px 11px;margin-right:8px">&larr; Start</a><span id="dot" class="dot off"></span><span id="sbTxt">verbinde…</span></div>
+  <div class="status"><button type="button" id="themeBtn" title="Zwischen Tages- und Nachtansicht wechseln" style="background:transparent;border:1px solid var(--line2);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;margin-right:8px">☀️ Hell</button><button type="button" onclick="location.replace(location.pathname+'?r='+Date.now())" title="App neu laden (Cache umgehen)" style="background:transparent;border:1px solid var(--line2);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;margin-right:8px">🔄 Neu laden</button><a href="index.html" class="btn ghost" style="text-decoration:none;padding:5px 11px;margin-right:8px">&larr; Start</a><span id="dot" class="dot off"></span><span id="sbTxt">verbinde…</span></div>
 </header>
 
 <main>
@@ -424,6 +435,18 @@ $("items").addEventListener("click",e=>{
 // Klick auf eine Etiketten-Kachel (Druckvorschau) -> Artikel-Vorschau rechts öffnen
 $("sheet").addEventListener("click",e=>{
   const lab=e.target.closest(".label"); if(lab&&lab.dataset.prev) showPreview(lab.dataset.prev);
+});
+
+/* Hell/Dunkel-Umschaltung (Einstellung mv_theme gilt für alle MV-Apps) */
+function applyTheme(t){
+  if(t==="light") document.documentElement.setAttribute("data-theme","light");
+  else document.documentElement.removeAttribute("data-theme");
+  $("themeBtn").textContent = (t==="light") ? "🌙 Dunkel" : "☀️ Hell";
+}
+applyTheme(document.documentElement.getAttribute("data-theme")==="light" ? "light" : "dark");
+$("themeBtn").addEventListener("click", ()=>{
+  const t = document.documentElement.getAttribute("data-theme")==="light" ? "dark" : "light";
+  applyTheme(t); try{ localStorage.setItem("mv_theme", t); }catch(e){}
 });
 
 ping();
