@@ -198,6 +198,27 @@ function norm(v){return String(v==null?"":v).replace(/\s+/g," ").trim().toLowerC
 /* Nummern-Vergleich (Art.nr/EAN): Leerzeichen und Trenner (. - _ /) ignorieren, damit z. B. "058701 120" = "058701120" (Würth). */
 function normArt(v){return norm(v).replace(/[\s.\-_/]/g,"")}
 function clean(v){let s=String(v==null?"":v).replace(/\s+/g," ").trim();return (s==="k.A."||s==="-")?"":s}
+/* Zeichnungsteile (z. B. Wandt), Konvention Lena 2026-12-02: Bezeichnung = „Zeichnungsnummer Bezeichnung“.
+   GLEICHE Logik wie artikelverwaltung.html (cleanZeichnung/withZeichnung). */
+const ZNR_CODE = /^([A-Za-z]{2,}[_-]\d{2,}|K-0\d{2}|\d+\.\d+_)/;
+function cleanZeichnung(z){
+  let s=clean(z); if(!s) return "";
+  s=s.replace(/\s*Index:?\s*[\d.]+\s*$/i,"").replace(/\.(stp|step|dxf|dwg|pdf)\b/ig,"").trim();
+  if(/\[\.\.\.\]|…/.test(s)) return "";
+  return ZNR_CODE.test(s) ? s : "";
+}
+function withZeichnung(bez, z){
+  let b=clean(bez), zz=cleanZeichnung(z);
+  const m=b.match(/\s*Zeichnung(?:s-?Nr\.?)?:\s*((?:[A-Za-z]{2,}[_-]\d{2,}|K-0\d{2}|\d+\.\d+_)\S*(?:\s+Rev\.\s*\S+)?)/i);
+  if(m){ if(!zz) zz=cleanZeichnung(m[1]); b=clean(b.replace(m[0]," ")); }
+  if(zz || m){ b=clean(b.replace(/\s*Kd\.-Art\.-Nr\.:\s*\S+/i," ").replace(/\s*Material:\s*\S+/i," ")); }
+  if(zz){
+    const lo=s=>s.toLowerCase().replace(/[\s_\-]+/g,"");
+    if(b && lo(zz).includes(lo(b))) b=zz;            // Zeichnung enthält den Namen schon (z. B. „2.23_Schiebetürkeil Metall“)
+    else if(!b.startsWith(zz)) b=clean(zz+" "+b);
+  }
+  return b;
+}
 function normLief(v){let s=norm(v).replace(/[.,&/]/g," ");s=s.replace(/\b(gmbh|mbh|co|kg|kgaa|ag|ohg|ug|se|gbr|ek|e\s+k|inh|inhaber|fa|firma)\b/g," ");return s.replace(/\s+/g," ").trim()}
 function normName(s){return String(s==null?"":s).toLowerCase().replace(/[^a-z0-9äöüß]+/g,"")}
 
@@ -321,6 +342,7 @@ const SCHEMA={type:"object",properties:{
     artikelNummer:{type:"string",description:"Beste Wahl für die Artikelnummer des Lieferanten (unter der DIESER Lieferant den Artikel führt), sonst 'k.A.'. NICHT die laufende Positions-/Zeilennummer (Pos./lfd. Nr., meist 1, 2, 3 … ganz links) – die gehört NICHT zur Artikelnummer."},
     nummern:{type:"array",items:{type:"string"},description:"ALLE in dieser Zeile sichtbaren Nummern/Codes: Artikelnummer, Bestellnummer, Referenznummer, EAN/GTIN usw. — NICHT die Positions-/Zeilennummer und NICHT die Menge"},
     bezeichnung:{type:"string",description:"Vollständige Artikelbezeichnung. Übernimm ALLE Beschreibungszeilen der Position in gedruckter Reihenfolge – steht z. B. zusätzlich zum Klartext-Namen eine Kurz-/Typbezeichnung (Code mit Bindestrichen, z. B. 'SCHAB-KST-SET-2TLG'), hänge sie mit einem Leerzeichen an. Nichts weglassen."},
+    zeichnungsNummer:{type:"string",description:"Zeichnungsnummer der Position, NUR wenn ausdrücklich angegeben (Zeile 'Zeichnung:', 'Zeichnungs-Nr.', 'Zeichn.-Nr.'; typisch bei Laser-/Biegeteilen, z. B. Wandt). Exakt wie gedruckt – Unterstriche genau zählen (z. B. 'UMV_250_001___00'), ein angehängtes 'Rev. 01' gehört dazu. OHNE Dateiendung (.stp/.step/.dxf/.pdf) und OHNE 'Index:'-Datum. Sonst ''."},
     menge:{type:"string",description:"gelieferte Menge inkl. Einheit, sonst ''"},
     verwendung:{type:"string",description:"Wahrscheinlichste Verwendung – GENAU einer dieser Werte: 'Arbeitsschutz', 'Verbrauchsmaterial' oder 'Werkzeug'. Beispiele: Bohrmaschinen-Akku/Bit/Bohrer/Handwerkzeug/Messgerät → Werkzeug; Handschuhe/Schutzbrille/Gehörschutz/Warnweste → Arbeitsschutz; Schrauben/Klebeband/Reiniger/Kabelbinder/Verbrauchsartikel → Verbrauchsmaterial. Wenn unklar, 'Verbrauchsmaterial'"},
     kommission:{type:"string",description:"Kommission/Auftrag/Projekt/Bauvorhaben/Referenz für DIESE Position, falls auf dem Beleg erkennbar (z. B. 'Komm. 12345', Projektname), sonst ''"}
@@ -332,6 +354,7 @@ const EXTRACT_PROMPT=
 "Pro Position: 'artikelNummer' = die Artikelnummer des Lieferanten (die Nummer, unter der DIESER Lieferant den Artikel führt); NICHT die laufende Positions-/Zeilennummer (Pos./lfd. Nr. ganz links) übernehmen. Zusätzlich in 'nummern' ALLE weiteren auf der Zeile sichtbaren Nummern/Codes (Bestellnummer, Referenz, EAN/GTIN …). In 'nummern' NICHT die Positions-/Zeilennummer und NICHT die Menge aufnehmen. Außerdem 'bezeichnung' und die gelieferte 'menge'.\n\n"+
 "WÜRTH-SPEZIAL (nur wenn Lieferant/Absender Würth/Adolf Würth ist): In der Artikelnummern-Spalte stehen nach der eigentlichen Artikelnummer IMMER genau ZWEI weitere Zahlengruppen (erste = Würth-Versandstelle, zweite = VPE). Diese beiden hinteren Gruppen gehören NICHT zur 'artikelNummer'. Die Würth-Artikelnummer ist ALLES VOR diesen letzten zwei Zahlengruppen (darf ein Leerzeichen enthalten, unterschiedlich lang, ca. 5–11 Ziffern). Beispiele: '071566 294 961 10' → 'artikelNummer' = '071566 294'; '019003013 005 1000' → 'artikelNummer' = '019003013'. Die zwei hinteren Gruppen dürfen in 'nummern', aber NICHT in 'artikelNummer'.\n\n"+
 "WICHTIG zur bezeichnung: Übernimm den KOMPLETTEN Artikeltext. Viele Belege (z. B. Würth) haben pro Position MEHRERE Beschreibungszeilen – einen Klartext-Namen UND zusätzlich eine Kurz-/Typbezeichnung (oft ein Code mit Bindestrichen, z. B. 'SCHAB-KST-SET-2TLG'). Übernimm dann BEIDE in das eine Feld bezeichnung (Klartext zuerst, dann der Code), getrennt durch ein Leerzeichen. Lass keine Zeile weg.\n\n"+
+"ZEICHNUNGSNUMMER (Laser-/Biegeteile, z. B. Wandt): Steht bei einer Position eine Zeile 'Zeichnung:' / 'Zeichnungs-Nr.', trage NUR den Code in 'zeichnungsNummer' ein (z. B. 'UMV_250_001___00'; Unterstriche exakt zählen, Dateiendung wie .stp/.step und 'Index:'-Datum weglassen). Die Zusatzzeilen 'Zeichnung:', 'Kd.-Art.-Nr.:', 'Material:', 'Liefertermin:' gehören NICHT in die 'bezeichnung' – die 'bezeichnung' ist dann nur der Teilename.\n\n"+
 "LIEFERSCHEINNUMMER: Suche sie sorgfältig im Kopfbereich (Felder wie 'Lieferschein-Nr.', 'Lieferschein', 'Beleg-Nr.', 'LS-Nr.', oft neben dem Datum). Gib nur die Nummer selbst zurück.\n\n"+
 "VERWENDUNG je Position: Ordne jeden Artikel der WAHRSCHEINLICHSTEN Verwendung zu – genau einer von 'Arbeitsschutz', 'Verbrauchsmaterial', 'Werkzeug'. Beispiele: Bohrmaschinen-Akku/Bit/Bohrer/Handwerkzeug/Messgerät → Werkzeug; Handschuhe/Schutzbrille/Gehörschutz/Warnweste → Arbeitsschutz; Schrauben/Klebeband/Reiniger/Kabelbinder → Verbrauchsmaterial. Wenn unklar, 'Verbrauchsmaterial'.\n\n"+
 "KOMMISSION je Position: Falls auf dem Beleg eine Kommission/ein Auftrag/Projekt/Bauvorhaben/eine Referenz zu einer Position erkennbar ist, trage sie in 'kommission' ein, sonst leer.\n\n"+
@@ -512,6 +535,7 @@ function match(data){
   const canon=lieferantAngleich(SENDER);
   if(canon){ SENDER_ANGLEICH=SENDER; SENDER=canon; }
   resetArchiveForNote();   // Ablage-Felder immer auf den aktuellen Lieferschein setzen (kein Rest vom vorigen)
+  (data.items||[]).forEach(it=>{ it.bezeichnung=withZeichnung(it.bezeichnung, it.zeichnungsNummer); });   // Zeichnungsnr. vor die Bezeichnung
   const items=(data.items||[]).filter(it=>clean(it.bezeichnung));
   const VERW=["Arbeitsschutz","Verbrauchsmaterial","Werkzeug"];
   ROWS=items.map(it=>{ const c=classify(it); const vw=clean(it.verwendung);
